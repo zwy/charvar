@@ -228,6 +228,24 @@ def thumb_file(run_id: str) -> Path:
     raise FileNotFoundError(f"没有缩略图：{run_id}")
 
 
+def webp_file(run_id: str) -> Path:
+    """某次 生图的 WebP 版原图，按需生成（``webp/`` 目录）。
+
+    原图已是 WebP 就直接复用；否则从 ``original/`` 唯一一张原图按原尺寸转出
+    WebP 高质量版（落 ``webp/000000.webp``），已存在不重转。给「下载出去当
+    其他平台的参考图」用 —— 缩略图（thumbs/）小，不能拿来当参考图。
+    """
+    original = original_file(run_id)
+    if original.suffix.lower() == ".webp":
+        return original
+    directory = run_dir(run_id) / "webp"
+    destination = directory / f"{original.stem}.webp"
+    if not destination.exists():
+        directory.mkdir(parents=True, exist_ok=True)
+        assets.make_webp(original, destination)
+    return destination
+
+
 def _recent_run_names() -> list[str]:
     """manifest 留痕的 run 目录名，时间倒序（run_id 自带时间前缀，倒序即时间倒序）。"""
     root = adhoc_root()

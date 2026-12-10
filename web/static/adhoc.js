@@ -491,6 +491,25 @@ async function downloadAdhocRecentImage(rec) {
   }
 }
 
+/* 下载 WebP 版：走 /adhoc/{run_id}/image.webp（原尺寸，服务端按需生成）。 */
+async function downloadAdhocRecentWebp(rec) {
+  try {
+    const res = await fetch(`/adhoc/${encodeURIComponent(rec.run_id)}/image.webp`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${rec.run_id}.webp`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    setStatus($(`#adhoc-status`), `已下载 ${rec.run_id}.webp`);
+  } catch (err) {
+    setStatus($(`#adhoc-status`), `下载失败：${err.message}`, true);
+  }
+}
+
 /* ---------- 最近生成（分页） ---------- */
 const ADHOC_RECENT_PAGE_SIZE = 24;
 const adhocRecentState = { page: 0, seq: 0 };
@@ -572,6 +591,13 @@ async function loadAdhocRecent(page = adhocRecentState.page) {
         dlBtn.innerHTML = icon("download");
         dlBtn.addEventListener("click", () => downloadAdhocRecentImage(rec));
         actions.appendChild(dlBtn);
+        const dlWebpBtn = document.createElement("button");
+        dlWebpBtn.textContent = "WebP";
+        dlWebpBtn.title = "下载 WebP 版（原尺寸，作为参考图用）";
+        dlWebpBtn.setAttribute("aria-label", "下载 WebP 版");
+        dlWebpBtn.style.cssText = "padding: 6px 14px; font-size: 13px;";
+        dlWebpBtn.addEventListener("click", () => downloadAdhocRecentWebp(rec));
+        actions.appendChild(dlWebpBtn);
       }
       const reuseBtn = document.createElement("button");
       reuseBtn.textContent = "复用";

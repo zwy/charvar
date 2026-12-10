@@ -131,6 +131,14 @@ def make_thumb(source: Path, destination: Path, max_side: int = _THUMB_MAX) -> P
     return destination
 
 
+def make_webp(source: Path, destination: Path, quality: int = 92) -> Path:
+    """原尺寸转 WebP（不缩放），给「下载 WebP 版」用，与缩略图（会缩）分开。"""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with Image.open(source) as image:
+        image.convert("RGB").save(destination, format="WEBP", quality=quality, optimize=True)
+    return destination
+
+
 def save_run_image(run_id: str, item_index: int, data: bytes, suffix: str) -> Path:
     """把内存里的图片 bytes 落成 run 资产（OpenRouter 通路用）。
 

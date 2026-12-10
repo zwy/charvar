@@ -2169,6 +2169,24 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
         except adhoc_service.AdhocError as exc:
             raise HTTPException(400, str(exc)) from exc
 
+    @app.get("/adhoc/{run_id}/image.webp")
+    def api_adhoc_image_webp(run_id: str, download: bool = Query(False)) -> FileResponse:
+        """WebP 版原图（原尺寸，按需生成）。作为其他平台的参考图用 —— 缩略图太小。"""
+        try:
+            path = adhoc_service.webp_file(run_id)
+        except FileNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except adhoc_service.AdhocError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except Exception as exc:  # noqa: BLE001 - 原图坏了转不动 WebP → 500
+            raise HTTPException(500, f"WebP 转换失败：{exc}") from exc
+        headers = None
+        if download:
+            headers = {
+                "Content-Disposition": f'attachment; filename="{run_id}.webp"'
+            }
+        return FileResponse(path, media_type="image/webp", headers=headers)
+
     @app.get("/adhoc/{run_id}/manifest")
     def api_adhoc_manifest(run_id: str) -> dict[str, Any]:
         try:
