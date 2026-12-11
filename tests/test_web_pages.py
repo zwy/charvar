@@ -17,6 +17,7 @@ PAGE_NEEDLE_IDS = {
     "upscale": ["ups-target", "ups-input-list"],
     "tts": ["tts-text", "tts-voice"],
     "music": ["music-prompt", "music-model", "music-seed"],
+    "gif": ["gif-prompt", "gif-model", "gif-frames"],
     "recipes": ["recipes-table", "recipe-runs-table"],
     "subjects": ["s-id", "subject-image-slots"],
     "poses": ["pose-page-root"],

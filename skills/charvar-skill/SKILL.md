@@ -1,12 +1,12 @@
 ---
 name: charvar-skill
-description: Generate images with the charvar project's ComfyUI, OpenRouter, or Dreamina backends. Use when the user asks "用 comfyui 生图", "用 openrouter 生图", "用即梦生图", "charvar 帮我出图", "generate an image with comfyui", or wants an image via the charvar CLI; also for short videos via OpenRouter or the Dreamina (即梦) CLI ("charvar 帮我出段视频", "用 openrouter 生视频", "用即梦生视频", "generate a video with charvar"), for upscaling a video's short side to a target tier via SeedVR2 (ComfyUI) or FFmpeg ("帮我把这段视频放大", "upscale this video with charvar"), for text-to-speech via OpenRouter ("charvar 帮我出语音", "把这段文字变成语音", "用 openrouter 生语音"), for music / songs via OpenRouter Lyria ("charvar 帮我出音乐", "帮我生一首歌", "generate music / a song with charvar"), and for charvar subject-profile tasks such as "导入角色档案", "从模板生成主体档案" or using the charvar subject CLI, and for drafting the six subject-image slot prompts (character_sheet/headshot/portrait/front/side/behind) without an existing profile via "charvar subject prompt" ("起草主体图提示词", "帮我起草设定图提示词").
+description: Generate images with the charvar project's ComfyUI, OpenRouter, or Dreamina backends. Use when the user asks "用 comfyui 生图", "用 openrouter 生图", "用即梦生图", "charvar 帮我出图", "generate an image with comfyui", or wants an image via the charvar CLI; also for short videos via OpenRouter or the Dreamina (即梦) CLI ("charvar 帮我出段视频", "用 openrouter 生视频", "用即梦生视频", "generate a video with charvar"), for upscaling a video's short side via SeedVR2 (ComfyUI) or FFmpeg ("帮我把这段视频放大", "upscale this video"), for text-to-speech via OpenRouter ("charvar 帮我出语音", "用 openrouter 生语音"), for music / songs via OpenRouter Lyria ("charvar 帮我出音乐", "帮我生一首歌", "generate music with charvar"), for animated GIFs via OpenRouter gpt-image-2.6 ("charvar 帮我出个 GIF", "生一张动图", "generate an animated gif"), and for charvar subject-profile tasks such as "导入角色档案", "从模板生成主体档案" or using the charvar subject CLI, and for drafting the six subject-image slot prompts without an existing profile via "charvar subject prompt" ("起草主体图提示词", "帮我起草设定图提示词").
 ---
 
 # charvar 生图
 
-版本：1.12.0  
-更新：2026-11-23
+版本：1.13.0  
+更新：2026-12-10
 
 通过 charvar 项目的 CLI 出图。三条后端：**comfyui**（本机/局域网 ComfyUI）、
 **openrouter**（OpenRouter 在线生图）和 **dreamina**（即梦官方画布 CLI `dreamina-canvas`，消耗即梦积分）。
@@ -190,6 +190,33 @@ charvar 的网页顶栏也有「图片」页签（`http://127.0.0.1:8710`），�
 - 网页顶栏「音乐」页签是同一条通路（`http://127.0.0.1:8710`），可直接试放/下载。
 - 提示词为空 / seed 非整数都在提交前拦截（不浪费流式提交）。
 
+## GIF（OpenRouter gpt-image-2.6 动画通路）
+
+给一段提示词出**一张动画图**（同步：多帧渲染比单张图慢，别中途打断）。
+默认模型 `openai/gpt-image-2.6-flare`（快档；sunburst 细节更多，`OP_GIF_MODEL` 可换）。
+触发 = 请求体 `output_format: "gif"`，帧全画在一张 sprite sheet 上（固定像素预算：
+边 ≤3840px、总面积 ≤8.3MP、比例 ≤3:1）—— **画幅只发枚举比例，别发像素 size**：
+
+```bash
+~/.local/bin/charvar gif openrouter --prompt "cozy storefront at dusk, neon flickering, snow falling, looping" --frames 8 --frame-ms 200 --out out/loop.gif
+```
+
+- 模型清单：`~/.local/bin/charvar gif models`（目录 `output_format` 含 gif 的过滤清单；
+  现阶段只有 flare / sunburst 两个）。
+- `--frames 2-64`（缺省不发 ≈9 帧）、`--frame-ms 20-2000`（缺省不发 ≈200ms）。
+  帧越多可用画面越小、计费按整张 sheet。
+- `--background auto/transparent/opaque`（空/auto = 不发送；transparent 对 gif 可能被拒，
+  自动降级摘掉）；`--images 1-10` 一次出几张（>1 费用 ×N，全部落盘，`--out` 只落第一张）。
+- `--aspect-ratio` 值须在模型枚举（1:1/16:9/9:16…）；空 = 不发送（provider 按 sheet 自动适配）。
+- **参考图（i2i）**：`--ref`/`-r` ≤4 张，可把已有图动画化（上传暂存 / 主体档案 /
+  最近生成在网页 GIF 页操作；CLI 直接给路径）。参考图只当图发，不做锚定分工。
+- **seed 现阶段不透传**：gpt-image-2.6 的目录声明集不含 seed，`--seed` 给了也不发
+  （目录声明后自动生效）。
+- 产物落 `data/generated/adhoc_gif/<run_id>/original/000000.gif` + 首帧静态缩略图
+  + manifest.json（记实收费 `usage.cost` 与实际帧数），不落 runs 表。
+- 网页顶栏「GIF」页签是同一条通路（`http://127.0.0.1:8710`）；「设置」页有
+  「OpenRouter GIF」组。
+
 ## 主体档案：从模板导入（subject derive / add / verify）
 
 手里只有「角色全场景通用提示词模板」.md、要建主体档案时：
@@ -350,6 +377,7 @@ PY
 
 ## 版本记录
 
+- **1.13.0**（2026-12-10）**新增动画 GIF 通路（OpenRouter gpt-image-2.6 原生动画）**：`charvar gif openrouter`（提示词 → 动画 gif，`POST /images` 带 `output_format: "gif"`，同步一步到终态）与 `charvar gif models`。默认模型 `openai/gpt-image-2.6-flare`（快档；sunburst 细节更多，`OP_GIF_MODEL` 可换），模型清单由目录 `output_format` 含 gif 机读过滤。要点：`--frames 2-64` / `--frame-ms 20-2000` 缺省不发（provider 默认 ~9 帧 ~200ms）；帧画在一张 sprite sheet 上（固定像素预算），画幅只发枚举比例不发像素 size；`--ref` ≤4 张 i2i 动画化（参考图只当图发）；目录未声明 seed，`--seed` 现阶段不透传；产物落 `data/generated/adhoc_gif/`（original GIF + 首帧静态 WebP 缩略图 + manifest 记实收费用与实际帧数），不落 runs 表；网页顶栏新增「GIF」页签 + 设置页「OpenRouter GIF」组同一条通路。
 - **1.12.0**（2026-11-23）**新增音乐生成通路（OpenRouter Lyria 3）**：`charvar music openrouter`（提示词 → mp3，chat/completions 流式音频：`stream: true` 必开，SSE 分片 `delta.audio.data` 拼接；同步一步到终态，整曲可能要几分钟）与 `charvar music models`。默认模型 `google/lyria-3-clip-preview`（$0.04/条，30 秒；pro 整曲 $0.08，`OP_MUSIC_MODEL` 可换）。要点：seed 显式给且目录声明才透传（不引入随机源）；产物按魔数嗅探（实测完整 MP3，裸流第一期不支持）；实收费用回写（流末 usage.cost）+ 目录 description 一口价预估两层分开记；网页顶栏新增「音乐」页签同一条通路。
 - **1.10.0**（2026-11-15）**主体档案新增「人脸头像」槽位（`portrait`）＋生图画幅新增 4:5**：6 槽位（character_sheet → headshot → portrait → front → side → behind，portrait 基于三视图编辑、默认 4:5）；`--aspect` 枚举加 4:5（ComfyUI 2K 像素表 1856×2320；即梦仅「图片美学 V8.2」收 4:5，其他模型提交前拦截）。
 

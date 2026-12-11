@@ -261,6 +261,40 @@ SSE 流收完才返回，整曲可能要几分钟。流派/节奏/乐器/是否�
 列 OpenRouter 声明音频输出的模型与预估价。参数与 `tts models` 一致：
 `--refresh`（忽略本地缓存重拉）、`--json`（原始目录）。
 
+## charvar gif openrouter
+
+用 OpenRouter 出一张**动画 GIF**（gpt-image-2.6 系原生动画；`POST /images` 带
+`output_format: "gif"`）。**同步**：多帧渲染比单张图慢。帧全画在一张 sprite sheet 上
+（固定像素预算：边 ≤3840px、总面积 ≤8.3MP、比例 ≤3:1）—— 画幅只发枚举比例，
+请求体从来不发像素 `size`。
+
+| 参数 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `--prompt` | str | — | 动画描述（场景/动作/循环方式） |
+| `--prompt-file` | str | — | 提示词文件路径；`-` 表示读 stdin |
+| `--model` | str | 设置页/`OP_GIF_MODEL`/兜底 `openai/gpt-image-2.6-flare` | 模型 slug（flare 快档；sunburst 细节更多） |
+| `--frames` | int | 空=不发送 | 动画帧数（2-64；provider 默认 ≈9） |
+| `--frame-ms` | int | 空=不发送 | 帧展示时长毫秒（20-2000；默认 ≈200） |
+| `--aspect-ratio` | str | 空=不发送 | 画幅比例（值须在模型枚举内；空 = provider 按 sheet 自动适配） |
+| `--background` | str | 空/auto=不发送 | 背景处理（auto/transparent/opaque；transparent 对 gif 可能被拒自动降级） |
+| `--images` | int | 空=1 张 | 一次出几张（1-10；>1 按整张 sheet 计费×N，全部落盘，`--out` 只落第一张） |
+| `--quality` | str | 空=不发送 | 质量档（目录声明才发送） |
+| `--seed` | int | 空=不发送 | **现阶段不透传**（gpt-image-2.6 目录声明集不含 seed，声明后自动生效） |
+| `--reference` / `-r` | path | — | 参考图路径，可重复，≤4 张（i2i：把已有图动画化；参考图只当图发） |
+| `--timeout` | float | `300` | HTTP 超时秒数 |
+| `--out` / `-o` | path | — | 另外落一份到这个路径 |
+| `--json` | flag | — | 结果以 JSON 输出到终端 |
+
+- `~/.local/bin/charvar gif models` 查模型清单（目录 `output_format` 枚举含 gif 的
+  机读过滤；现阶段只有 flare / sunburst）。参数：`--refresh`、`--json`。
+- 帧越多可用画面越小、按整张 sheet 计费（manifest 记实收 `usage.cost` 与实际帧数）。
+- 提示词为空 / seed 非整数 / 帧参数越界都在提交前拦截（不浪费计费提交）。
+
+## charvar gif models
+
+列 OpenRouter 声明 GIF 输出的模型（`output_format` 枚举含 gif）与各自动画参数。
+参数：`--refresh`（忽略本地缓存重拉）、`--json`（原始目录）。
+
 ## 产物落盘（生图）
 
 不给 `--out` 时：
@@ -311,6 +345,20 @@ data/generated/adhoc_music/{id}/
 ```
 
 音乐同样**不落 runs 表**，没有 thumbs。
+
+## 产物落盘（GIF）
+
+不给 `--out` 时：
+
+```
+data/generated/adhoc_gif/{id}/
+├── original/000000.gif    ← 动画原图（个别 provider 静态图按魔数嗅探定后缀）
+├── thumbs/000000.webp     ← 首帧静态缩略图（动画由原图 <img> 播）
+├── _ref_cache/            ← 参考图预处理缓存（长边 1536 / JPEG q88）
+└── manifest.json          ← 完整请求 + 实收费用（usage.cost）+ 实际帧数，失败也留痕
+```
+
+GIF 同样**不落 runs 表**；暂存参考图在 `_refs/`。
 
 ## JSON 输出格式
 

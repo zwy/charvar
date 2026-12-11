@@ -143,6 +143,18 @@ class OpenRouterMusicSettings(BaseModel):
     model: str = ""
 
 
+class OpenRouterGifSettings(BaseModel):
+    """OpenRouter GIF 生成(gpt-image-2.6 系动画,``charvar.adhoc_gif``)配置。
+
+    - model 空串 = 用 env ``OP_GIF_MODEL``(再缺省 gpt-image-2.6-flare);
+    - API key 与生图/视频/语音同链路,这里不重复配;
+    - frame_count / frame_duration_ms / aspect_ratio / quality 不进配置:
+      枚举随所选模型的目录条目变,在「GIF」页逐条选(值能不能发以清单为准)。
+    """
+
+    model: str = ""
+
+
 class UpscaleSettings(BaseModel):
     """「放大」页（视频放大）默认偏好：请求显式 > 这里 > 兜底。
 
@@ -169,6 +181,7 @@ class AppSettings(BaseModel):
     dreamina_video: DreaminaVideoSettings = Field(default_factory=DreaminaVideoSettings)
     openrouter_tts: OpenRouterTtsSettings = Field(default_factory=OpenRouterTtsSettings)
     openrouter_music: OpenRouterMusicSettings = Field(default_factory=OpenRouterMusicSettings)
+    openrouter_gif: OpenRouterGifSettings = Field(default_factory=OpenRouterGifSettings)
     default_negative_prompt: str = ""
 
 
@@ -231,6 +244,12 @@ def get_settings(conn: sqlite3.Connection) -> AppSettings:
         if isinstance(om_raw, dict)
         else OpenRouterMusicSettings()
     )
+    og_raw = data.get("openrouter_gif")
+    openrouter_gif = (
+        OpenRouterGifSettings.model_validate(og_raw)
+        if isinstance(og_raw, dict)
+        else OpenRouterGifSettings()
+    )
     # 迁移：旧的单模型配置（DB 里的 openrouter.model）平移到两个模式；
     # 新字段各自可再覆盖。model 字段本体保留在返回值里，读接口不再展示。
     if not openrouter.t2i_model:
@@ -249,6 +268,7 @@ def get_settings(conn: sqlite3.Connection) -> AppSettings:
         dreamina_video=dreamina_video,
         openrouter_tts=openrouter_tts,
         openrouter_music=openrouter_music,
+        openrouter_gif=openrouter_gif,
         default_negative_prompt=str(data.get("default_negative_prompt") or ""),
     )
 
@@ -272,6 +292,7 @@ def save_settings(conn: sqlite3.Connection, patch: dict) -> AppSettings:
             "dreamina_video",
             "openrouter_tts",
             "openrouter_music",
+            "openrouter_gif",
             "default_negative_prompt",
         ):
             continue
@@ -399,6 +420,19 @@ def openrouter_music_config(conn: sqlite3.Connection) -> dict[str, str]:
 
     settings = get_settings(conn)
     return {"model": openrouter_music.resolve_model(settings.openrouter_music.model)}
+
+
+def openrouter_gif_config(conn: sqlite3.Connection) -> dict[str, str]:
+    """OpenRouter GIF 生成的生效配置:DB > env(OP_GIF_MODEL)> 缺省 flare。
+
+    - model 走 openrouter_image.resolve_gif_model 的完整链路;
+    - frame_count / frame_duration_ms / aspect_ratio / quality 不进配置
+      (枚举随所选模型变,在「GIF」页逐条选),提交前校验在 charvar.adhoc_gif。
+    """
+    from charvar import openrouter_image
+
+    settings = get_settings(conn)
+    return {"model": openrouter_image.resolve_gif_model(settings.openrouter_gif.model)}
 
 
 def llm_overrides(conn: sqlite3.Connection) -> dict[str, str] | None:

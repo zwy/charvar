@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>charvar · GIF</title><link rel="stylesheet" href="/static/style.css"><link rel="icon" type="image/svg+xml" href="/static/favicon.svg"><link rel="alternate icon" type="image/png" sizes="1024x1024" href="/static/icon.png"><link rel="apple-touch-icon" href="/static/icon.png"></head><body>
+<!-- 真多页页面文件：顶栏由 nav.js 渲染；分组容器只用 .form-section（见 .superdesign/design-system.md）。
+     脚本清单见文件尾；加新页 = 本文件 + nav.js NAV_PAGES + charvar/api.py 路由表三处同步 -->
+<header class="topbar"></header>
+<main>
+<section id="page-gif"><div class="card"><div class="row-head"><h2>GIF</h2><span class="hint">给一段提示词出一张动画图 · OpenRouter gpt-image-2.6 系原生动画</span></div>
+<div class="form-section">
+<div class="form-section-title">模型与参数</div>
+<div class="form-grid">
+<label>模型<select id="gif-model"></select></label>
+<label>帧数<input type="number" id="gif-frames" min="2" max="64" placeholder="留空 = 约 9 帧"></label>
+<label>帧时长 (ms)<input type="number" id="gif-frame-ms" min="20" max="2000" step="10" placeholder="留空 = 约 200ms"></label>
+<label>画幅比例<select id="gif-aspect"></select></label>
+<label>质量<select id="gif-quality"></select></label>
+<label>背景<select id="gif-background"></select></label>
+<label>张数<input type="number" id="gif-n" min="1" max="10" placeholder="留空 = 1"></label>
+<label>种子<input type="number" id="gif-seed" placeholder="留空 = 不发送"></label>
+</div>
+<p class="hint">帧全画在一张 sprite sheet 上：帧越多可用画面越小；按整张图计费，张数 &gt; 1 费用 ×N</p>
+</div>
+<div class="form-section">
+<div class="form-section-title">提示词</div>
+<label aria-label="动画描述"><textarea id="gif-prompt" rows="5" placeholder="动画描述：场景、动作、循环方式…都写在这里"></textarea></label>
+</div>
+<div class="form-section" id="gif-refs-block">
+<div class="form-section-title"><span>参考图</span><span id="gif-ref-count" class="hint"></span></div>
+<span class="hint">≤4 张 · 可把已有图动画化（i2i）；参考图只当图发，不做锚定分工</span>
+<div id="gif-ref-list" class="ref-grid"></div>
+<div class="actions">
+<label class="btn file-btn">上传参考图<input type="file" id="gif-ref-file" accept="image/*" multiple hidden></label>
+<button id="btn-gif-ref-recent" type="button">从最近生成加入</button>
+<button id="btn-gif-ref-subject" type="button">从主体档案加入</button>
+<button id="btn-gif-ref-pose" type="button">从动作库加入</button>
+<button id="btn-gif-ref-face" type="button">从人脸库加入</button>
+<button id="btn-gif-ref-costume" type="button">从服饰库加入</button>
+<button id="btn-gif-ref-clear" type="button">清空参考图</button>
+</div>
+</div>
+<div class="actions"><button id="btn-gif-generate" class="primary">生成 GIF</button><span class="hint">等渲染收完才返回，请耐心等待</span><span id="gif-status" class="status"></span></div>
+</div>
+<div class="card" id="gif-result-card" hidden><div class="row-head"><h2>结果 <span id="gif-result-summary"></span></h2><div class="actions">
+<a id="gif-dl-image" class="btn" hidden download>下载 GIF</a>
+<a id="gif-dl-manifest" class="btn" hidden>manifest.json</a>
+</div></div>
+<div class="tts-result"><div id="gif-result-grid" class="image-grid"></div></div><p id="gif-result-meta" class="hint"></p></div>
+<div class="card"><div class="row-head"><h2>最近生成</h2><div class="actions"><button id="btn-gif-recent-refresh" class="btn-icon" data-icon="refresh" title="刷新" aria-label="刷新"></button></div></div>
+<div id="gif-recent" class="image-grid"></div></div>
+</section>
+</main><script src="/static/core.js"></script><script src="/static/nav.js"></script><script src="/static/media.js"></script><script src="/static/posegallery.js"></script><script src="/static/facegallery.js"></script><script src="/static/costumegallery.js"></script><script src="/static/genrefs.js"></script><script src="/static/gif.js"></script></body></html>

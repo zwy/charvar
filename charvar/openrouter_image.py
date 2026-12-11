@@ -814,13 +814,15 @@ def pixel_resolution_tier(
 
 
 def sniff_image_ext(data: bytes) -> str:
-    """按魔数嗅探图片格式，返回扩展名（png/jpg/webp/bin）。"""
+    """按魔数嗅探图片格式，返回扩展名（png/jpg/webp/gif/bin）。"""
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
         return "png"
     if data.startswith(b"\xff\xd8\xff"):
         return "jpg"
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "webp"
+    if data[:4] in (b"GIF8",):
+        return "gif"
     return "bin"
 
 
@@ -994,4 +996,205 @@ def _post_generate(
             # size 被拒 → 换成 aspect_ratio（画幅从像素精确退化为比例枚举）
             degraded["aspect_ratio"] = fallback_aspect_ratio
         attempts.append(degraded)
+
+
+# ---------- 动画 GIF（output_format=gif；仅 animation-capable 模型） ----------
+
+# 动画 GIF 的默认模型：flare 快一档（官方：比 2.5 快约 50%），做缺省比 sunburst 合适。
+_GIF_DEFAULT_MODEL = "openai/gpt-image-2.6-flare"
+
+
+def resolve_gif_model(model: str | None = None) -> str:
+    """GIF 生效模型：显式传入 > env ``OP_GIF_MODEL`` > 默认 flare。"""
+    for candidate in (model, _env("OP_GIF_MODEL")):
+        if candidate and str(candidate).strip():
+            return str(candidate).strip()
+    return _GIF_DEFAULT_MODEL
+
+
+def list_gif_models(
+    *, force_refresh: bool = False, api_key: str | None = None, base_url: str | None = None
+) -> list[dict[str, Any]]:
+    """目录里声明 ``output_format`` 含 ``gif`` 的模型（= animation-capable）。
+
+    目录是唯一真源：全库只有 gpt-image-2.6 太阳系（sunburst/flare）声明了 gif
+    （2.5 系不声明），机读过滤即模型列表，无需静态表。返回清单原样条目。
+    """
+    data = list_models(force_refresh=force_refresh, api_key=api_key, base_url=base_url)
+    out: list[dict[str, Any]] = []
+    for item in data.get("data") or []:
+        if not isinstance(item, dict):
+            continue
+        params = item.get("supported_parameters")
+        if not isinstance(params, dict):
+            continue
+        formats = params.get("output_format")
+        values = formats.get("values") if isinstance(formats, dict) else None
+        if isinstance(values, list) and "gif" in (str(v).lower() for v in values):
+            out.append(item)
+    out.sort(key=lambda m: (str(m.get("id") or "").lower(), str(m.get("name") or "").lower()))
+    return out
+
+
+def build_gif_body(
+    *,
+    prompt: str,
+    model: str,
+    aspect_ratio: str | None = None,
+    quality: str | None = None,
+    background: str | None = None,
+    n: int | None = None,
+    seed: int | None = None,
+    frame_count: int | None = None,
+    frame_duration_ms: int | None = None,
+    reference_paths: list[Path] | None = None,
+    capabilities: ModelCapabilities | None = None,
+) -> dict[str, Any]:
+    """组装动画 GIF 的 ``POST /api/v1/images`` 请求体。
+
+    与 :func:`build_generate_body` 的差异（sprite sheet 语义）：
+
+    - **不发 ``size``**：帧全画在一张 sprite sheet 上（固定像素预算：边 ≤3840、
+      总面积 ≤8,294,400px、比例 ≤3:1），画幅只能给 ``aspect_ratio`` 比例枚举
+      （``auto`` = 由 provider 自行适配 sheet）；
+    - ``frame_count``（2-64）／``frame_duration_ms``（20-2000）按 API 层全局
+      schema 发（目录不声明逐模型值，越界由 provider 拒收 → 降级重试兜底）；
+    - ``output_format: "gif"`` 固定发送 —— 这就是动画开关；
+    - ``output_compression`` 不发（OpenAI 只收 jpeg/webp）；
+    - ``background``（auto/transparent/opaque）与 ``n``（1-10 张）对齐 Playground：
+      声明支持且值在枚举/range 内才发（``auto`` = 不发，transparent + gif 组合
+      可能被 provider 拒 → 降级重试摘掉兜底）；
+    - seed / quality / 参考图沿用既有清单语义（声明支持才发、枚举内才发）。
+    """
+    if not prompt or not prompt.strip():
+        raise OpenRouterParamError("prompt 不能为空")
+    if not model or not str(model).strip():
+        raise OpenRouterParamError("model 不能为空（设置 OP_GIF_MODEL 或显式传入）")
+    if frame_count is not None and not 2 <= int(frame_count) <= 64:
+        raise OpenRouterParamError(f"frame_count 必须在 2-64 之间，收到 {frame_count}")
+    if frame_duration_ms is not None and not 20 <= int(frame_duration_ms) <= 2000:
+        raise OpenRouterParamError(f"frame_duration_ms 必须在 20-2000 之间，收到 {frame_duration_ms}")
+    if n is not None and not 1 <= int(n) <= 10:
+        raise OpenRouterParamError(f"n（张数）必须在 1-10 之间，收到 {n}")
+
+    caps = capabilities or model_capabilities(model)
+    body: dict[str, Any] = {
+        "model": model,
+        "prompt": prompt.strip(),
+        "output_format": "gif",
+    }
+    if seed is not None and (not caps.declared or "seed" in caps.declared):
+        body["seed"] = normalize_seed(seed)
+    if reference_paths and caps.supports_refs:
+        body["input_references"] = build_input_references(reference_paths)
+    # 画幅只走比例枚举：值不在模型枚举里就不发（auto 语义交给 provider）
+    if aspect_ratio:
+        aspect = str(aspect_ratio).strip()
+        if not caps.aspect_ratios or aspect in caps.aspect_ratios:
+            body["aspect_ratio"] = aspect
+    provider_quality = _provider_quality(quality, caps)
+    if provider_quality:
+        body["quality"] = provider_quality
+    if background and str(background).strip().lower() != "auto":
+        # 目录声明 background 且值在枚举内才发；transparent 对 gif 输出可能被
+        # provider 拒收 —— 由 _post_generate 的降级摘掉 兜底
+        value = str(background).strip().lower()
+        declared_ok = not caps.declared or "background" in caps.declared
+        if declared_ok:
+            body["background"] = value
+    if n is not None and (not caps.declared or "n" in caps.declared):
+        body["n"] = int(n)
+    if frame_count is not None:
+        body["frame_count"] = int(frame_count)
+    if frame_duration_ms is not None:
+        body["frame_duration_ms"] = int(frame_duration_ms)
+    return body
+
+
+def generate_gif(
+    *,
+    prompt: str,
+    model: str,
+    aspect_ratio: str | None = None,
+    quality: str | None = None,
+    background: str | None = None,
+    n: int | None = None,
+    seed: int | None = None,
+    frame_count: int | None = None,
+    frame_duration_ms: int | None = None,
+    reference_paths: list[Path] | None = None,
+    api_key: str | None = None,
+    base_url: str | None = None,
+    timeout_s: float | None = None,
+) -> GenerateImageResult:
+    """调 OpenRouter ``POST /api/v1/images`` 生成一张（或多张）动画 GIF。
+
+    响应结构与生图完全同型（``data[].b64_json`` + ``media_type``，GIF 是
+    ``image/gif``），解析复用 :func:`generate_image` 的分支；``n`` > 1 时
+    ``data[]`` 是多张。参数被 provider 拒收时走 :func:`_post_generate` 的
+    自动降级重试（frame 参数越界、transparent+gif 这类一起兜）。
+    """
+    key = resolve_api_key(api_key)
+    if not key:
+        raise OpenRouterParamError(
+            "缺少 OpenRouter API Key：请设置 OP_API_KEY（或在「设置」页 / 旧环境变量 OP_IMAGE_API_KEY、LLM_API_KEY 配）"
+        )
+    caps = model_capabilities(model)
+    body = build_gif_body(
+        prompt=prompt,
+        model=model,
+        aspect_ratio=aspect_ratio,
+        quality=quality,
+        background=background,
+        n=n,
+        seed=seed,
+        frame_count=frame_count,
+        frame_duration_ms=frame_duration_ms,
+        reference_paths=reference_paths,
+        capabilities=caps,
+    )
+    payload, body = _post_generate(
+        body,
+        key=key,
+        base_url=base_url,
+        timeout_s=timeout_s,
+        model_id=model,
+        fallback_aspect_ratio=aspect_ratio,
+    )
+
+    created = int(payload.get("created") or int(time.time()))
+    raw_items = payload.get("data")
+    if not isinstance(raw_items, list) or not raw_items:
+        raise OpenRouterParseError(
+            f"GIF 响应缺 data 数组：{json.dumps(payload, ensure_ascii=False)[:300]}"
+        )
+    images: list[bytes] = []
+    media_types: list[str] = []
+    for i, item in enumerate(raw_items):
+        b64_text = item.get("b64_json") if isinstance(item, dict) else None
+        if not isinstance(b64_text, str) or not b64_text:
+            raise OpenRouterParseError(f"GIF 响应 data[{i}] 缺 b64_json 字段")
+        try:
+            images.append(base64.b64decode(b64_text))
+        except Exception as exc:  # noqa: BLE001
+            raise OpenRouterParseError(f"b64_json 解码失败：{exc}") from exc
+        media_types.append(str(item.get("media_type") or ""))
+    usage = payload.get("usage")
+    if not isinstance(usage, dict):
+        usage = {}
+    logger.info(
+        "openrouter.gif_generated | model=%s | frames=%s | n=%s | cost=%s",
+        model,
+        frame_count,
+        n,
+        usage.get("cost"),
+    )
+    return GenerateImageResult(
+        generation_id=f"{created}_{uuid.uuid4().hex[:8]}",
+        created=created,
+        images=images,
+        media_types=media_types,
+        usage=usage,
+        request_body=body,
+    )
 

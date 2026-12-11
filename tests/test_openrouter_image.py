@@ -379,7 +379,17 @@ def _fake_generate(monkeypatch, handler):
     monkeypatch.setattr(openrouter_image, "_http_client", lambda *args, **kw: FakeClient(*args, **kw))
 
 
-def test_generate_image_decodes_b64(monkeypatch):
+def test_generate_image_decodes_b64(tmp_path, monkeypatch):
+    # 目录注入（不读仓库 data/ 下的真缓存 —— 上游目录会漂移，muse 曾从「不声明
+    # 任何参数」变成声明 aspect_ratio/output_format，声明集非空后 seed 不再发送）。
+    # 这里固定为「声明为空」：seed 走未知模型兜底发送。
+    monkeypatch.setenv("CHARVAR_DATA_DIR", str(tmp_path))
+    cache = tmp_path / "openrouter" / "api-response.json"
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(
+        json.dumps({"data": [{"id": "meta/muse-image", "name": "Muse", "supported_parameters": {}}]}),
+        encoding="utf-8",
+    )
     png = _png_bytes()
     seen = {}
 

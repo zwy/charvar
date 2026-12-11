@@ -56,6 +56,8 @@ app.add_typer(upscale_app, name="upscale")
 app.add_typer(tts_app, name="tts")
 music_app = typer.Typer(help="音乐：给一段提示词直接出一行歌曲（OpenRouter Lyria，同步流式）", no_args_is_help=True)
 app.add_typer(music_app, name="music")
+gif_app = typer.Typer(help="GIF：给一段提示词直接出一张动画图（OpenRouter gpt-image-2.6，同步）", no_args_is_help=True)
+app.add_typer(gif_app, name="gif")
 pose_app = typer.Typer(help="姿势库（pose-db-01 人偶线稿参考图）", no_args_is_help=True)
 app.add_typer(pose_app, name="pose")
 costume_app = typer.Typer(help="服饰库（costume-db-01 服饰参考图）", no_args_is_help=True)
@@ -1746,6 +1748,115 @@ def music_models(
             estimate = None
         if estimate is not None:
             typer.echo(f"    预计：${estimate:.2f}/次（实收回写流末 usage.cost）")
+        typer.echo("")
+
+
+# ---------- gif（动画 GIF） ----------
+
+def _run_gif(req, json_out: bool) -> None:
+    """跑一次 GIF 生成并输出结果（--json 时 stdout 只有 JSON）。"""
+    from charvar import adhoc_gif as adhoc_gif_service
+
+    try:
+        result = adhoc_gif_service.generate(req)
+    except adhoc_gif_service.AdhocGifError as exc:
+        _die(str(exc))
+        return
+    except Exception as exc:  # noqa: BLE001 - 网络/后端异常转友好提示
+        _die(f"{type(exc).__name__}: {exc}")
+        return
+    if json_out:
+        typer.echo(result.model_dump_json())
+        return
+    typer.echo(f"完成：{result.gif_path}")
+    if result.image_count > 1:
+        typer.echo(f"  共 {result.image_count} 张：")
+        for path in result.gif_paths:
+            typer.echo(f"    {path}")
+    typer.echo(
+        f"  模型：{result.model or ''}  seed：{result.seed_sent if result.seed_sent is not None else '（未发送）'}"
+        f"  帧数：{result.frames_actual}{f'（请求 {result.frame_count}）' if result.frame_count else ''}"
+    )
+    typer.echo(f"  尺寸：{result.size_bytes} 字节  用时：{result.duration_ms / 1000:.1f}s")
+    if result.cost_real is not None:
+        typer.echo(f"  实收：${result.cost_real:.4f}")
+    typer.echo(f"  manifest → {result.manifest_path}")
+
+
+@gif_app.command("openrouter")
+def gif_openrouter(
+    prompt: Optional[str] = typer.Option(None, "--prompt", help="动画描述（场景/动作/循环方式）"),
+    prompt_file: Optional[str] = typer.Option(None, "--prompt-file", help="提示词文件（- 表示读 stdin）"),
+    model: Optional[str] = typer.Option(
+        None, "--model", help="模型 slug（默认设置页 / OP_GIF_MODEL，兜底 openai/gpt-image-2.6-flare）"
+    ),
+    frames: Optional[int] = typer.Option(None, "--frames", help="动画帧数（2-64；缺省不发送，约 9 帧）"),
+    frame_ms: Optional[int] = typer.Option(None, "--frame-ms", help="帧展示时长毫秒（20-2000；缺省不发送，约 200ms）"),
+    aspect_ratio: str = typer.Option("", "--aspect-ratio", help="画幅比例（值须在模型枚举内；空 = 不发送）"),
+    background: str = typer.Option("", "--background", help="背景处理 auto/transparent/opaque（空或 auto = 不发送；transparent 对 gif 可能被拒自动降级）"),
+    images: Optional[int] = typer.Option(None, "--images", help="一次出几张（1-10；>1 按整张 sheet 计费×N）"),
+    quality: Optional[str] = typer.Option(None, "--quality", help="质量档（目录声明才发送）"),
+    seed: str = typer.Option("", "--seed", help="复现用整数种子（空 = 不发送；目录声明 seed 的模型才发）"),
+    reference: Optional[list[str]] = typer.Option(None, "--reference", "-r", help="参考图路径（≤4 张，i2i 动画化）"),
+    timeout: float = typer.Option(300.0, "--timeout", help="HTTP 超时秒数（默认 300，多帧渲染比单张图慢）"),
+    out: Optional[Path] = typer.Option(None, "--out", "-o", help="另外落一份到这个路径"),
+    json_out: bool = typer.Option(False, "--json", help="结果以 JSON 输出到终端"),
+) -> None:
+    """用 OpenRouter 出一张动画 GIF（文本 → gif；同步一步到终态）。
+
+    默认模型 openai/gpt-image-2.6-flare（快档；sunburst 细节更多）。触发 = 请求体
+    output_format: "gif"；帧全画在一张 sprite sheet 上（固定像素预算），画幅只发
+    枚举比例不发像素 size。参考图只当图发，不做锚定分工。
+    """
+    from charvar import adhoc_gif as adhoc_gif_service
+
+    reference_paths = [Path(p).expanduser() for p in (reference or [])]
+    req = adhoc_gif_service.GifRequest(
+        prompt=_read_prompt(prompt, prompt_file),
+        backend="openrouter",
+        model=model,
+        frame_count=frames,
+        frame_duration_ms=frame_ms,
+        aspect_ratio=aspect_ratio.strip(),
+        background=background.strip(),
+        n=images,
+        quality=quality,
+        seed=seed,
+        reference_paths=reference_paths,
+        out=out,
+    )
+    _run_gif(req, json_out)
+
+
+@gif_app.command("models")
+def gif_models(
+    refresh: bool = typer.Option(False, "--refresh", help="忽略本地缓存，强制拉取最新目录"),
+    json_out: bool = typer.Option(False, "--json", help="结果以 JSON 输出到终端"),
+) -> None:
+    """列 OpenRouter 声明 GIF 输出的模型（output_format 枚举含 gif）。"""
+    from charvar import openrouter_image
+
+    try:
+        items = openrouter_image.list_gif_models(force_refresh=refresh)
+    except openrouter_image.OpenRouterImageError as exc:
+        _die(f"读 OpenRouter GIF 模型目录失败：{exc}")
+        return
+
+    if json_out:
+        typer.echo(json.dumps(items, ensure_ascii=False))
+        return
+
+    if not items:
+        typer.echo("（目录为空）")
+        return
+    for model in items:
+        model_id = str(model.get("id") or "").strip()
+        if not model_id:
+            continue
+        typer.echo(f"{model_id}\t{str(model.get('name') or model_id)}")
+        params = model.get("supported_parameters") or {}
+        formats = params.get("output_format", {}).get("values") or []
+        typer.echo(f"    output_format：{', '.join(str(v) for v in formats)}")
         typer.echo("")
 
 

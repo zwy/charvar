@@ -27,6 +27,7 @@ from charvar import adhoc_upscale as adhoc_upscale_service
 from charvar import adhoc_video as adhoc_video_service
 from charvar import adhoc_tts as adhoc_tts_service
 from charvar import adhoc_music as adhoc_music_service
+from charvar import adhoc_gif as adhoc_gif_service
 from charvar import dreamina_image
 from charvar import dreamina_video
 from charvar import openrouter_image
@@ -83,6 +84,7 @@ _PAGE_ROUTES = {
     "/ui/upscale": "upscale.html",
     "/ui/tts": "tts.html",
     "/ui/music": "music.html",
+    "/ui/gif": "gif.html",
     "/ui/recipes": "recipes.html",
     "/ui/subjects": "subjects.html",
     "/ui/poses": "poses.html",
@@ -515,6 +517,28 @@ class MusicGenerateRequest(BaseModel):
     prompt: str
     model: str | None = None  # 空 = 设置页/env 默认(lyria-3-clip-preview)
     seed: str = ""  # 空 = 不发送
+
+
+class GifGenerateRequest(BaseModel):
+    """网页「GIF」页的请求（与 CLI ``charvar gif`` 同一套参数；OpenRouter 同步通路）。
+
+    动画 GIF = ``POST /api/v1/images`` 带 ``output_format: "gif"``（gpt-image-2.6 系
+    原生动画）。同步通路：本端点等渲染收完再响应。frame_count（2-64）/
+    frame_duration_ms（20-2000）是 API 层全局参数，目录不声明逐模型值。
+    参考图 spec 与 /videos 同一套规则（六种来源，role ignored —— GIF 没有锚定句，
+    参考图只当图发）；产物落 ``data/generated/adhoc_gif/``，不落 runs 表。
+    """
+
+    prompt: str
+    model: str | None = None  # 空 = 设置页/env 默认（flare）
+    frame_count: int | None = None  # 2-64；None = 不发（provider 默认 ~9）
+    frame_duration_ms: int | None = None  # 20-2000；None = 不发
+    aspect_ratio: str = ""  # 空 = 不发（auto）；值须在模型枚举
+    background: str = ""  # auto/transparent/opaque；空或 auto = 不发
+    n: int | None = None  # 张数 1-10；None = 不发（=1）；>1 按整张 sheet 计费×N
+    quality: str | None = None  # 目录声明才发
+    seed: str = ""  # 空 = 不发送
+    references: list[AdhocReferenceSpec] = Field(default_factory=list)
 
 
 def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
@@ -2923,6 +2947,252 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
         except FileNotFoundError as exc:
             raise HTTPException(404, str(exc)) from exc
         except adhoc_music_service.AdhocMusicError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"ok": True, "deleted": run_id}
+
+    # ---- GIF（charvar.adhoc_gif：web 与 CLI charvar gif 同一通路） ----
+    # 同步生成（像语音/音乐）：/gifs/generate 等动画渲染收完再响应，没有 status 轮询。
+    # 路由声明纪律同 /tts /music 段：字面路径（/gifs/models、/gifs、/gifs/references…）
+    # 必须在 /gifs/{run_id}/… 之前。
+
+    _GIF_MEDIA_TYPES = {
+        "gif": "image/gif",
+        "png": "image/png",
+        "jpg": "image/jpeg",
+        "jpeg": "image/jpeg",
+        "webp": "image/webp",
+    }
+
+    def _gif_reference_spec_paths(
+        specs: list[AdhocReferenceSpec],
+    ) -> tuple[list[Path], list[str]]:
+        """参考图 spec → 本地路径列表（+ 暂存 id 列表，生成成功后清理）。
+
+        与 /videos 的 `_video_reference_spec_paths` 同一套规则（六种来源，
+        role 在 GIF 通路被忽略 —— 没有锚定句，参考图只当图发），暂存池走
+        adhoc_gif 自己的。**不接受任意路径** —— 那是把文件读权限开给了浏览器。
+        """
+        paths_found: list[Path] = []
+        staged_ids: list[str] = []
+        for spec in specs:
+            if spec.staged_id:
+                try:
+                    paths_found.append(adhoc_gif_service.staged_reference(spec.staged_id))
+                except adhoc_gif_service.AdhocGifError as exc:
+                    raise HTTPException(400, str(exc)) from exc
+                staged_ids.append(spec.staged_id)
+                continue
+            if spec.subject_id and spec.kind:
+                _require_subject(spec.subject_id)
+                if spec.kind not in subject_images.IMAGE_KINDS:
+                    raise HTTPException(
+                        400, f"未知图片类型：{spec.kind}（支持 {'/'.join(subject_images.IMAGE_KINDS)}）"
+                    )
+                local = subject_images.find_reference_file(spec.subject_id, spec.kind)
+                if local is None:
+                    raise HTTPException(
+                        400,
+                        f"参考图不存在：{spec.subject_id} / {spec.kind}（请先在主体档案里生成或上传）",
+                    )
+                # 走预处理过的压缩版（长边 1536 / JPEG q88），与出图通路同一份
+                subject_dir = subject_images.subject_dir(spec.subject_id)
+                paths_found.append(
+                    reference_images.prepared_reference(local, subject_dir, spec.kind)
+                )
+                continue
+            if spec.run_id:
+                # 图片页最近生成的原图：run_id 过严格正则，文件名服务端定
+                try:
+                    paths_found.append(adhoc_service.original_file(spec.run_id))
+                except FileNotFoundError as exc:
+                    raise HTTPException(400, str(exc)) from exc
+                except adhoc_service.AdhocError as exc:
+                    raise HTTPException(400, str(exc)) from exc
+                continue
+            if spec.pose_id:
+                try:
+                    paths_found.append(
+                        poses_service.prepared_reference_file(
+                            spec.pose_id, spec.angle, db_path, source=spec.pose_source()
+                        )
+                    )
+                except poses_service.PoseError as exc:
+                    raise HTTPException(400, str(exc)) from exc
+                continue
+            if spec.face_id:
+                try:
+                    paths_found.append(
+                        faces_service.prepared_reference_file(
+                            spec.face_id, db_path, source=spec.face_source()
+                        )
+                    )
+                except faces_service.FaceError as exc:
+                    raise HTTPException(400, str(exc)) from exc
+                continue
+            if spec.costume_id:
+                try:
+                    paths_found.append(
+                        costumes_service.prepared_reference_file(
+                            f"{spec.costume_source()}/{spec.costume_id}", db_path
+                        )
+                    )
+                except costumes_service.CostumeError as exc:
+                    raise HTTPException(400, str(exc)) from exc
+                continue
+            raise HTTPException(
+                400,
+                "参考图缺少来源（staged_id、subject_id + kind、run_id、pose_id、face_id 或 costume_id）",
+            )
+        return paths_found, staged_ids
+
+    @app.get("/gifs/models")
+    def api_gif_models(refresh: bool = Query(False)) -> dict[str, Any]:
+        """GIF 模型目录（output_format 含 gif = animation-capable；生图清单的机读过滤）。"""
+        try:
+            with _db() as conn:
+                creds = settings_service.openrouter_credentials(conn)
+            entries = openrouter_image.list_gif_models(
+                force_refresh=refresh, api_key=creds["api_key"], base_url=creds["base_url"]
+            )
+        except openrouter_image.OpenRouterImageError as exc:
+            raise HTTPException(502, f"读 GIF 模型目录失败：{exc}") from exc
+        models: list[dict[str, Any]] = []
+        for item in entries:
+            params = item.get("supported_parameters") or {}
+            models.append(
+                {
+                    "id": str(item.get("id") or ""),
+                    "name": str(item.get("name") or ""),
+                    "supported_aspect_ratios": params.get("aspect_ratio", {}).get("values") or [],
+                    "supported_qualities": params.get("quality", {}).get("values") or [],
+                    "supported_backgrounds": params.get("background", {}).get("values") or [],
+                    "n_range": params.get("n") or None,
+                }
+            )
+        with _db() as conn:
+            default_model = settings_service.openrouter_gif_config(conn)["model"]
+        models.sort(key=lambda m: (m["id"].lower(), m["name"].lower()))
+        return {"data": models, "default_model": default_model}
+
+    @app.post("/gifs/references")
+    def api_gif_reference_upload(file: UploadFile) -> dict[str, Any]:
+        """上传一张参考图 → 暂存并返回 id（提交生成时按 id 取，成功后自动清理）。"""
+        data = file.file.read()
+        try:
+            path = adhoc_gif_service.save_staged_reference(data, file.filename or "")
+        except adhoc_gif_service.AdhocGifError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        # 顺带清掉过期的暂存图（用户传了图没点生成就走了的那些）
+        adhoc_gif_service.prune_staged_references()
+        return {"id": path.stem, "name": file.filename or path.name, "path": str(path)}
+
+    @app.delete("/gifs/references/{ref_id}")
+    def api_gif_reference_delete(ref_id: str) -> dict[str, Any]:
+        try:
+            adhoc_gif_service.staged_reference(ref_id).unlink(missing_ok=True)
+        except adhoc_gif_service.AdhocGifError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        return {"ok": True}
+
+    @app.get("/gifs/reference/{ref_id}")
+    def api_gif_reference_file(ref_id: str) -> FileResponse:
+        """暂存参考图的预览（提交成功并生成后会被清掉，404 是正常的）。"""
+        try:
+            return FileResponse(adhoc_gif_service.staged_reference(ref_id))
+        except adhoc_gif_service.AdhocGifError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    @app.post("/gifs/generate")
+    def api_gif_generate(req: GifGenerateRequest) -> dict[str, Any]:
+        """GIF：给一段提示词出一张动画图（同步，等渲染收完）。
+
+        走的是 CLI ``charvar gif`` 同一套（``charvar.adhoc_gif``），不落 runs 表。
+        """
+        reference_paths, staged_ids = _gif_reference_spec_paths(req.references)
+        gif_req = adhoc_gif_service.GifRequest(
+            prompt=req.prompt,
+            model=(req.model or "").strip() or None,
+            frame_count=req.frame_count,
+            frame_duration_ms=req.frame_duration_ms,
+            aspect_ratio=(req.aspect_ratio or "").strip(),
+            background=(req.background or "").strip(),
+            n=req.n,
+            quality=req.quality,
+            seed=(req.seed or "").strip(),
+            reference_paths=reference_paths,
+            staged_ref_ids=staged_ids,
+        )
+        try:
+            result = adhoc_gif_service.generate(gif_req, db_path)
+        except adhoc_gif_service.AdhocGifError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except Exception as exc:  # noqa: BLE001 - 网络/后端异常统一转 502
+            raise HTTPException(502, f"GIF 生成失败：{exc}") from exc
+        payload = result.model_dump()
+        payload["gif_url"] = f"/gifs/{result.run_id}/image"
+        payload["thumb_url"] = f"/gifs/{result.run_id}/thumb"
+        # n>1：全部产物（image_urls/thumb_urls 与 gif_paths 一一对应）
+        payload["image_urls"] = [f"/gifs/{result.run_id}/image?index={i}" for i in range(result.image_count)]
+        payload["thumb_urls"] = [f"/gifs/{result.run_id}/thumb?index={i}" for i in range(result.image_count)]
+        return payload
+
+    @app.get("/gifs")
+    def api_gif_list(
+        response: Response,
+        limit: int = Query(20, ge=1, le=100),
+        offset: int = Query(0, ge=0),
+    ) -> list[dict[str, Any]]:
+        """最近的 GIF 记录（读 manifest.json；不落 runs 表）。
+
+        列表本体保持裸数组；总数走 X-Total-Count 响应头，给「最近生成」翻页。
+        """
+        response.headers["X-Total-Count"] = str(adhoc_gif_service.count_recent())
+        return adhoc_gif_service.list_recent(limit, offset)
+
+    @app.get("/gifs/{run_id}/image")
+    def api_gif_file(run_id: str, index: int = Query(0, ge=0)) -> FileResponse:
+        """某次生成的第 index 张动画原图（按后缀定媒体类型；正常是 image/gif）。"""
+        try:
+            path = adhoc_gif_service.gif_file(run_id, index)
+        except adhoc_gif_service.AdhocGifError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        media_type = _GIF_MEDIA_TYPES.get(
+            path.suffix.lower().lstrip("."), "application/octet-stream"
+        )
+        return FileResponse(path, media_type=media_type)
+
+    @app.get("/gifs/{run_id}/thumb")
+    def api_gif_thumb(run_id: str, index: int = Query(0, ge=0)) -> FileResponse:
+        """某次生成的第 index 张首帧静态缩略图（WebP）——列表卡片用，动画由原图弹层播。"""
+        try:
+            return FileResponse(
+                adhoc_gif_service.thumb_file(run_id, index), media_type="image/webp"
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except adhoc_gif_service.AdhocGifError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.get("/gifs/{run_id}/manifest")
+    def api_gif_manifest(run_id: str) -> dict[str, Any]:
+        try:
+            path = adhoc_gif_service.run_dir(run_id) / "manifest.json"
+        except adhoc_gif_service.AdhocGifError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        if not path.exists():
+            raise HTTPException(404, f"没有 manifest：{run_id}")
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    @app.delete("/gifs/{run_id}")
+    def api_gif_run_delete(run_id: str) -> dict[str, Any]:
+        """删一条 GIF 记录（原图/缩略图/manifest 整目录移除，不可恢复）。"""
+        try:
+            adhoc_gif_service.delete_run(run_id)
+        except FileNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except adhoc_gif_service.AdhocGifError as exc:
             raise HTTPException(400, str(exc)) from exc
         return {"ok": True, "deleted": run_id}
 

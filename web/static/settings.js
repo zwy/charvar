@@ -183,6 +183,23 @@ async function loadSettings() {
     }
     mSel.innerHTML = mOptions.join("");
     mSel.value = orm.model || "";
+    // OpenRouter GIF：模型下拉来自 /gifs/models 目录（output_format 含 gif 的过滤清单）；
+    // 已存值不在清单里时补一项
+    const org = settings.openrouter_gif || {};
+    let gifCatalog = null;
+    try {
+      gifCatalog = await api("/gifs/models");
+    } catch {} // 清单读不到时下拉里只剩「跟随默认」
+    const gifModels = (gifCatalog && gifCatalog.data) || [];
+    const gSel = $("#set-or-gif-model");
+    const defaultGifModel = (gifCatalog && gifCatalog.default_model) || "";
+    const gOptions = [`<option value="">跟随默认（${escapeHtml(defaultGifModel || "OP_GIF_MODEL / gpt-image-2.6-flare")}）</option>`]
+      .concat(gifModels.map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(modelLabel(m.id, m.name))}</option>`));
+    if (org.model && !gifModels.some((m) => m.id === org.model)) {
+      gOptions.push(`<option value="${escapeHtml(org.model)}">${escapeHtml(org.model)}（不在当前清单里）</option>`);
+    }
+    gSel.innerHTML = gOptions.join("");
+    gSel.value = org.model || "";
     // 即梦：model 下拉（画布目录，tables.js 与后端 _IMAGE_MODELS 同源）+ 分辨率档按模型配对；
     // 已存值不在清单/档位时补一项（存旧值不丢）。空 = env/默认链（seedream_4.7 · 2K）。
     const dm = settings.dreamina || {};
@@ -300,6 +317,10 @@ $("#btn-settings-save").addEventListener("click", async () => {
   patch.openrouter_music = {
     model: $("#set-or-music-model").value.trim(),
   };
+  // OpenRouter GIF：model 空串 = 落库为空 = 回到 env（OP_GIF_MODEL）/ flare 默认
+  patch.openrouter_gif = {
+    model: $("#set-or-gif-model").value.trim(),
+  };
   // 放大页默认：workflow 空串 = 落库为空 = adhoc_upscale 兜底 workflow
   patch.upscale = {
     backend: $("#set-ups-backend").value,
@@ -337,5 +358,7 @@ $("#btn-or-tts-models-refresh").addEventListener("click", () =>
   refreshModelCatalog("/tts/models?refresh=1", (d) => (d.data || []).length, $("#or-tts-models-status")));
 $("#btn-or-music-models-refresh").addEventListener("click", () =>
   refreshModelCatalog("/music/models?refresh=1", (d) => (d.data || []).length, $("#or-music-models-status")));
+$("#btn-or-gif-models-refresh").addEventListener("click", () =>
+  refreshModelCatalog("/gifs/models?refresh=1", (d) => (d.data || []).length, $("#or-gif-models-status")));
 
 loadSettings();
