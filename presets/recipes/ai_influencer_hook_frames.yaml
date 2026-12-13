@@ -1,0 +1,86 @@
+---
+name: ai_influencer_hook_frames
+type: recipe
+version: 2
+title: AI 网红钩子首帧批（kumo 工作流：定妆参考 + 五开场）
+doc: ai_influencer_hook_frames.md
+seed: 0
+refs:
+- from: asset
+  path: kumo_persona_front.png
+  label: 定妆参考
+steps:
+- kind: adhoc_image
+  label: 海滩挥手
+  manual: false
+  backend: comfyui
+  aspect: "9:16"
+  seed: 2026121301
+  negative_prompt: two people, multiple people, group, extra faces, extra limbs, text, watermark, logo
+  reference_labels: [定妆参考]
+  prompt: |
+    Keep this exact woman from <image1>: same face, same green-brown eyes, same light freckles across the nose, same small mole above her lip, same sun-bleached wavy shoulder-length brown hair, same thin gold necklace with a small coin pendant, same skin tone. New scene, same woman.
+
+    Vertical iPhone front-camera selfie at arm's length, slightly high angle, her phone arm visible at the frame edge. Same black triangle bikini top. She is laughing mid-word and waving at the camera with her free hand. Beach club behind her: white umbrellas, turquoise water, hard midday sun, a little lens flare, slight motion blur on the waving hand. Phone camera HDR, light grain, candid, no text.
+
+    Only one person in frame. Only one flaw: slight motion blur on the waving hand.
+
+- kind: adhoc_image
+  label: 健身房镜子
+  manual: false
+  backend: comfyui
+  aspect: "9:16"
+  seed: 2026121302
+  negative_prompt: two people, multiple people, group, extra faces, extra limbs, text, watermark, logo
+  reference_labels: [定妆参考]
+  prompt: |
+    Keep this exact woman from <image1>: same face, same green-brown eyes, same light freckles across the nose, same small mole above her lip, same sun-bleached wavy shoulder-length brown hair, same thin gold necklace with a small coin pendant, same skin tone. New scene and outfit, same woman.
+
+    Vertical mirror selfie in a commercial gym, she holds the phone at chest height and it covers part of the mirror reflection. She wears a sage green sports bra and high-waisted black leggings, hair in a messy bun with loose strands, a light sweat sheen. Gym machines and racks behind her, harsh overhead fluorescent light, one smudge on the mirror, phone grain, candid, no text.
+
+    Only one person in frame, no other gym-goers visible. Only one flaw: one smudge on the mirror.
+
+- kind: adhoc_image
+  label: 车座故事开场
+  manual: false
+  backend: comfyui
+  aspect: "9:16"
+  seed: 2026121303
+  negative_prompt: two people, multiple people, group, extra faces, extra limbs, text, watermark, logo
+  reference_labels: [定妆参考]
+  prompt: |
+    Keep this exact woman from <image1>: same face, same green-brown eyes, same light freckles across the nose, same small mole above her lip, same sun-bleached wavy shoulder-length brown hair, same thin gold necklace with a small coin pendant, same skin tone. New scene, same woman.
+
+    Vertical iPhone front-camera video still from the driver's seat of a parked car, golden hour sun through the side window lighting half of her face. She wears a white ribbed tank top, sunglasses pushed up on her head, seatbelt across her chest, talking to the camera mid-sentence with one raised eyebrow. Warm flare, dashboard edge visible, slight motion blur, phone grain, no text.
+
+    Only one person in frame. Only one flaw: slight motion blur.
+
+- kind: adhoc_image
+  label: 粉光
+  manual: false
+  backend: comfyui
+  aspect: "9:16"
+  seed: 2026121304
+  negative_prompt: two people, multiple people, group, extra faces, extra limbs, text, watermark, logo, nudity
+  reference_labels: [定妆参考]
+  prompt: |
+    Keep this exact woman from <image1>: same face, same green-brown eyes, same light freckles across the nose, same small mole above her lip, same sun-bleached wavy shoulder-length brown hair, same thin gold necklace with a small coin pendant, same skin tone. New scene and outfit, same woman.
+
+    Vertical iPhone photo held above her as she lies on her back on a bed with rumpled white sheets, hair spread on the pillow. She wears an oversized grey t-shirt slipping off one shoulder. Pink LED strip light glows on the wall behind the headboard, mixed with a cold blue screen glow. Sleepy half-closed eyes, soft smile, looking into the lens. Low light noise, slight blur, candid, no text. Suggestive mood, nothing explicit, fully covered.
+
+    Only one person in frame. Only one flaw: low light noise.
+
+- kind: adhoc_image
+  label: 超广角自拍
+  manual: false
+  backend: comfyui
+  aspect: "9:16"
+  seed: 2026121305
+  negative_prompt: two people, multiple people, group, extra faces, extra limbs, text, watermark, logo, black border, vignette
+  reference_labels: [定妆参考]
+  prompt: |
+    Keep this exact woman from <image1>: same face, same green-brown eyes, same light freckles across the nose, same small mole above her lip, same sun-bleached wavy shoulder-length brown hair, same thin gold necklace with a small coin pendant, same skin tone. New scene, same woman.
+
+    Vertical 0.5x ultra-wide front-camera selfie, the phone held high above her head and angled down. The wide lens stretches the perspective: her laughing face big near the top of the frame, her body and the hotel balcony floor shrinking toward the bottom. She wears a black bikini under an open white linen shirt, one hand on the glass railing. Sea and a pool far below, bright afternoon sun, harsh shadows, phone HDR, full frame edge to edge, no black border, no vignette, candid, no text.
+
+    Only one person in frame. Only one flaw: harsh shadows.
