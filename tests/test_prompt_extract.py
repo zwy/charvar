@@ -1,0 +1,133 @@
+"""extract（提示词提取卡片）：validate_card 清洗 + CLI 输入输出约定（CuiRunner，不发真网）。"""
+from __future__ import annotations
+
+import json
+
+import pytest
+from typer.testing import CliRunner
+
+from charvar import cli, llm, prompt_extract
+
+runner = CliRunner()
+
+
+def _stderr(result) -> str:
+    try:
+        return result.stderr
+    except ValueError:
+        return result.output
+
+
+def _result():
+    return {
+        "title": "蕾丝·树影",
+        "tags": ["蕾丝", "上衣", "树影", "蕾丝"],
+        "kind": "image",
+        "raw_prompt": "masterpiece, 1girl, lace top, tree shade",
+        "keypoints_prompt": "主题：树影下的人像\n主体：一位女性\n质感：柔和",
+    }
+
+
+def test_validate_card_normalizes_fields():
+    data = prompt_extract.validate_card(_result())
+    assert data["title"] == "蕾丝·树影"
+    # 去 #、去重、保序
+    assert data["tags"] == ["蕾丝", "上衣", "树影"]
+    assert data["kind"] == "image"
+    assert data["raw_prompt"].startswith("masterpiece")
+    # keypoints 空行行剔除、原文内部换行保留
+    assert data["keypoints_prompt"].count("\n") == 2
+
+
+def test_validate_card_title_truncated_and_unwrapped():
+    card = _result()
+    card["title"] = "”很长的中文标题超过二十个字符上限会被直接截断保前缀“"
+    data = prompt_extract.validate_card(card)
+    assert data["title"].startswith("很长的中文标题") and len(data["title"]) == prompt_extract._TITLE_MAX
+
+
+def test_validate_card_unknown_kind_coerced_to_other():
+    card = _result()
+    card["kind"] = "song"
+    assert prompt_extract.validate_card(card)["kind"] == "other"
+    card["kind"] = "VIDEO"
+    assert prompt_extract.validate_card(card)["kind"] == "video"
+
+
+def test_validate_card_tags_capped():
+    card = _result()
+    card["tags"] = [f"标签{i:02d}" for i in range(15)]
+    data = prompt_extract.validate_card(card)
+    assert len(data["tags"]) == prompt_extract._TAGS_MAX
+
+
+def test_validate_card_rejects_empty_prompt_and_keypoints():
+    card = _result()
+    card["raw_prompt"] = "  "
+    with pytest.raises(ValueError, match="raw_prompt"):
+        prompt_extract.validate_card(card)
+    card["raw_prompt"] = "x"
+    card["keypoints_prompt"] = ""
+    with pytest.raises(ValueError, match="keypoints_prompt"):
+        prompt_extract.validate_card(card)
+    with pytest.raises(ValueError, match="标题"):
+        prompt_extract.validate_card({"tags": [], "raw_prompt": "x", "keypoints_prompt": "y"})
+
+
+def test_brief_carries_original_and_label_vocabulary():
+    brief = prompt_extract._brief("示例原文")
+    assert "示例原文" in brief
+    for label in prompt_extract._KEYPOINT_IMAGE_LABELS:
+        assert label in brief
+    assert "镜头" not in prompt_extract._KEYPOINT_IMAGE_LABELS
+    assert "镜头" in prompt_extract._KEYPOINT_VIDEO_LABELS
+
+
+def _fake_chat_json(monkeypatch, card=None, store=None):
+    def fake(messages, **kw):
+        if store is not None:
+            store.append(messages)
+        return card if card is not None else _result()
+
+    monkeypatch.setattr(llm, "chat_json", fake)
+
+
+@pytest.fixture()
+def _extract_env(monkeypatch, tmp_path):
+    monkeypatch.setenv("CHARVAR_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("CHARVAR_PRESETS_DIR", str(tmp_path / "presets"))
+    return tmp_path
+
+
+def test_extract_from_stdin(_extract_env, monkeypatch):
+    calls: list = []
+    _fake_chat_json(monkeypatch, store=calls)
+    result = runner.invoke(cli.app, ["extract", "-"], input="#AIart\nmasterpiece, 1girl, lace top\n")
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert data["kind"] == "image" and "raw_prompt" in data
+    assert "masterpiece, 1girl" in calls[0][0]["content"]
+
+
+def test_extract_from_text_file(_extract_env, monkeypatch, tmp_path):
+    calls: list = []
+    _fake_chat_json(monkeypatch, store=calls)
+    src = tmp_path / "post.txt"
+    src.write_text("树影下的蕾丝写真\n【画像生成プロンプト】\n1girl, lace top, tree shade\n", encoding="utf-8")
+    result = runner.invoke(cli.app, ["extract", str(src)])
+    assert result.exit_code == 0, result.output
+    assert "树影下的蕾丝写真" in calls[0][0]["content"]
+
+
+def test_extract_empty_input_fails(_extract_env):
+    result = runner.invoke(cli.app, ["extract", "-"], input="   \n")
+    assert result.exit_code == 1 and "输入文本为空" in _stderr(result)
+
+
+def test_extract_no_prompt_in_text_fails(_extract_env, monkeypatch):
+    card = _result()
+    card["raw_prompt"] = ""
+    _fake_chat_json(monkeypatch, card=card)
+    result = runner.invoke(cli.app, ["extract", "-"], input="纯聊天没有提示词")
+    assert result.exit_code == 1, result.output
+    assert "raw_prompt" in _stderr(result)

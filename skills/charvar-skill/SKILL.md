@@ -1,12 +1,12 @@
 ---
 name: charvar-skill
-description: Generate images with the charvar project's ComfyUI, OpenRouter, or Dreamina backends. Use when the user asks "用 comfyui 生图", "用 openrouter 生图", "用即梦生图", "charvar 帮我出图", "generate an image with comfyui", or wants an image via the charvar CLI; also for short videos via OpenRouter or the Dreamina (即梦) CLI ("charvar 帮我出段视频", "用 openrouter 生视频", "用即梦生视频", "generate a video with charvar"), for upscaling a video's short side via SeedVR2 (ComfyUI) or FFmpeg ("帮我把这段视频放大", "upscale this video"), for text-to-speech via OpenRouter ("charvar 帮我出语音", "用 openrouter 生语音"), for music / songs via OpenRouter Lyria ("charvar 帮我出音乐", "帮我生一首歌", "generate music with charvar"), for animated GIFs via OpenRouter gpt-image-2.6 ("charvar 帮我出个 GIF", "生一张动图", "generate an animated gif"), and for charvar subject-profile tasks such as "导入角色档案", "从模板生成主体档案" or using the charvar subject CLI, and for drafting the six subject-image slot prompts without an existing profile via "charvar subject prompt" ("起草主体图提示词", "帮我起草设定图提示词").
+description: Generate images with the charvar project's ComfyUI, OpenRouter, or Dreamina backends. Use when the user asks "用 comfyui 生图", "用 openrouter 生图", "用即梦生图", "charvar 帮我出图", "generate an image with comfyui", or wants an image via the charvar CLI; also for short videos via OpenRouter or the Dreamina (即梦) CLI ("charvar 帮我出段视频", "用 openrouter 生视频", "用即梦生视频"), for upscaling a video's short side via SeedVR2 or FFmpeg ("帮我把这段视频放大"), for text-to-speech via OpenRouter ("charvar 帮我出语音"), for music via OpenRouter Lyria ("charvar 帮我出音乐", "generate music"), for animated GIFs via OpenRouter ("charvar 帮我出个 GIF", "生一张动图", "generate an animated gif"), for charvar subject-profile tasks such as "导入角色档案", "从模板生成主体档案" or using the charvar subject CLI, and for drafting the six subject-image slot prompts without an existing profile via "charvar subject prompt" ("起草主体图提示词", "帮我起草设定图提示词"); also for extracting a prompt card from a post text ("从帖子提取提示词卡片", "extract prompt card").
 ---
 
 # charvar 生图
 
-版本：1.13.0  
-更新：2026-12-10
+版本：1.14.0  
+更新：2026-12-13
 
 通过 charvar 项目的 CLI 出图。三条后端：**comfyui**（本机/局域网 ComfyUI）、
 **openrouter**（OpenRouter 在线生图）和 **dreamina**（即梦官方画布 CLI `dreamina-canvas`，消耗即梦积分）。
@@ -216,6 +216,26 @@ charvar 的网页顶栏也有「图片」页签（`http://127.0.0.1:8710`），�
   + manifest.json（记实收费 `usage.cost` 与实际帧数），不落 runs 表。
 - 网页顶栏「GIF」页签是同一条通路（`http://127.0.0.1:8710`）；「设置」页有
   「OpenRouter GIF」组。
+
+## 提示词提取（extract；帖子原文 → 结构化卡片）
+
+手里只有一段帖子原文（X 等，混着闲聊 / hashtag / 发布说明）时，用 LLM 提取里面的
+可复用生成提示词：
+
+```bash
+~/.local/bin/charvar extract <帖子原文.txt>
+# 或从 stdin：cat post.txt | ~/.local/bin/charvar extract
+```
+
+stdout 打印卡片 JSON（pretty、中文），5 字段：
+
+- `title`：中文标题 ≤20 字；`tags`：civitai 式标签 1–10 个；`kind`：image / video / other；
+- `raw_prompt`：**原样提取**——保留原文语言与换行，一字不改；
+- `keypoints_prompt`：全中文结构化分段，每行「标签：内容」，顺序固定
+  （图片：主题/主体/服装/动作/场景/光影/构图/质感/风格；视频把「构图」换「镜头」）。
+
+不落 DB、不落 runs 表 —— 归档由调用方自己重定向。原文里没有提示词时命令报错退出。
+LLM 默认链与其余环节同（设置页 > env）。完整字段说明见 `references/cli.md`。
 
 ## 主体档案：从模板导入（subject derive / add / verify）
 

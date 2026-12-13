@@ -936,6 +936,38 @@ def overlay_cmd(
             typer.echo(f"产物目录：{info['applied'][0]['labeled_url'].rsplit('/', 1)[0]}".replace("/assets/labeled/", "/labeled/"))
 
 
+# ---------- extract（提示词提取卡片） ----------
+
+@app.command("extract")
+def extract_cmd(
+    text_file: Optional[str] = typer.Argument(
+        None, help="帖子原文纯文本文件（.txt/.md/任意文本）；缺省或 - 读 stdin",
+    ),
+) -> None:
+    """从一段帖子原文里提取生成提示词，出结构化卡片 JSON（title/tags/kind/raw/keypoints）。"""
+    from charvar import llm as llm_service
+    from charvar import prompt_extract
+    from charvar import settings_service
+
+    if text_file not in (None, "-"):
+        text = Path(text_file).read_text(encoding="utf-8")
+    elif sys.stdin.isatty():
+        _die("要提取的帖子原文：传文件路径或从 stdin 喂入（charvar extract <原文.txt）")
+    else:
+        text = sys.stdin.read()
+    if not text.strip():
+        _die("输入文本为空")
+    with storage.connect() as conn:
+        config = settings_service.llm_overrides(conn)
+    try:
+        card = prompt_extract.extract_card(text=text, config=config)
+    except llm_service.LLMError as exc:
+        _die(f"LLM 调用失败：{exc}")
+    except ValueError as exc:
+        _die(f"提取结果不合格：{exc}")
+    typer.echo(json.dumps(card, ensure_ascii=False, indent=2))
+
+
 # ---------- recipes（视频配方执行器） ----------
 
 @recipes_app.command("list")

@@ -295,6 +295,29 @@ SSE 流收完才返回，整曲可能要几分钟。流派/节奏/乐器/是否�
 列 OpenRouter 声明 GIF 输出的模型（`output_format` 枚举含 gif）与各自动画参数。
 参数：`--refresh`（忽略本地缓存重拉）、`--json`（原始目录）。
 
+## charvar extract〈帖子原文 → 提示词卡片〉
+
+用 LLM 从一段帖子原文（X 等社交帖，混着闲聊 / hashtag / 发布说明）里提取可复用的
+生成提示词，出结构化卡片 JSON。**不落 DB、不落 runs 表** —— stdout 打印，归档由
+调用方自己重定向。
+
+| 参数 | 类型 | 说明 |
+|---|---|---|
+| `<text_file>` | path | 帖子原文纯文本文件（.txt/.md/任意文本）；缺省或 `-` 读 stdin |
+
+输出（pretty JSON，5 字段）：
+
+| 字段 | 说明 |
+|---|---|
+| `title` | 中文标题 ≤20 字（超长截断，不整单失败） |
+| `tags` | civitai 式标签 1–10 个（去 `#`、去重） |
+| `kind` | `image` / `video` / `other`（enum 之外的值收编 `other`） |
+| `raw_prompt` | 原文提示词**原样提取**：保留原文语言与换行，一字不改 |
+| `keypoints_prompt` | 全中文结构化分段，每行「标签：内容」，标签顺序固定 —— 图片：主题→主体→服装→动作→场景→光影→构图→质感→风格；视频把「构图」换「镜头」；不适用的段整行省略 |
+
+- 原文里没有提示词（raw_prompt 为空 / keypoints 为空 / 标题为空）→ 报错退出（exit 1）。
+- LLM 默认链与其余环节同：设置页 > env（`LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL`）。
+
 ## 产物落盘（生图）
 
 不给 `--out` 时：
