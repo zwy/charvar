@@ -64,6 +64,8 @@ costume_app = typer.Typer(help="服饰库（costume-db-01 服饰参考图）", n
 app.add_typer(costume_app, name="costume")
 face_app = typer.Typer(help="人脸库（face-db-01 AI 架构虚构人物参考图）", no_args_is_help=True)
 app.add_typer(face_app, name="face")
+knowledge_app = typer.Typer(help="知识库：外部内容/笔记存档 + LLM 整理（X / GitHub / 手动）", no_args_is_help=True)
+app.add_typer(knowledge_app, name="knowledge")
 
 
 def _die(message: str) -> None:
@@ -2725,6 +2727,210 @@ def costume_regen_cmd(
         f"参考图已重生成：{result['source_id']}/{result['item_id']}"
         f"（seed {result['seed']}，{result['width']}×{result['height']}）"
     )
+
+# ---------- 知识库 ----------
+
+def _fmt_item_brief(item: dict) -> str:
+    tags = "、" + "、".join(item["tags"]) if item["tags"] else ""
+    state = "已整理" if item["content"] else "只存原文"
+    return f"{item['id']}｜{item['title']}｜{state}｜{item['source_type']}{tags}"
+
+
+@knowledge_app.command("add")
+def knowledge_add(
+    source_url: Optional[str] = typer.Argument(None, help="X 帖子或 GitHub 链接（自动抓取）；不传则用 --raw-file/--text 手动保存"),
+    raw_file: Optional[str] = typer.Option(None, "--raw-file", help="原文文件（- 表示 stdin）；手动保存外部网页内容用这个"),
+    text: Optional[str] = typer.Option(None, "--text", help="原文直接给一段文本"),
+    title: Optional[str] = typer.Option(None, "--title", help="标题（缺省按抓取结果/自动生成）"),
+    tags: str = typer.Option("", "--tags", help="标签，逗号分隔"),
+    digest: bool = typer.Option(False, "--digest", help="保存后立即调 LLM 整理（写 content）"),
+    item_id: Optional[str] = typer.Option(None, "--id", help="词条 id（缺省从标题生成 slug）"),
+    overwrite: bool = typer.Option(False, "--overwrite", "-f", help="同 id 覆盖"),
+    json_out: bool = typer.Option(False, "--json", help="结果以 JSON 输出（外部 agent）"),
+) -> None:
+    """存一条知识词条：URL 自动抓（X / GitHub），或 --raw-file/--text 手动存。"""
+    from charvar import knowledge as knowledge_service
+    from charvar import settings_service
+
+    raw = ""
+    if raw_file:
+        raw = sys.stdin.read() if raw_file == "-" else Path(raw_file).read_text(encoding="utf-8")
+    elif text:
+        raw = text
+    fetched: dict = {}
+    if source_url:
+        try:
+            fetched = knowledge_service.fetch_source(source_url)
+        except knowledge_service.KnowledgeError as exc:
+            _die(str(exc))
+        raw = fetched["raw"]
+        if not title and fetched.get("title"):
+            title = fetched["title"]
+    if not raw.strip():
+        _die("没有原文：给 URL 自动抓，或 --raw-file / --text 手动给内容")
+
+    conn = storage.connect()
+    try:
+        item = knowledge_service.add_item(
+            conn,
+            title=title or "",
+            raw=raw,
+            source_type=fetched.get("source_type") or "manual",
+            source_url=fetched.get("source_url") or (source_url or ""),
+            author=fetched.get("author") or "",
+            tags=tags,
+            captured_at=fetched.get("captured_at") or "",
+            item_id=item_id or "",
+            overwrite=overwrite,
+        )
+        if digest:
+            with storage.connect() as cfg_conn:
+                config = settings_service.llm_overrides(cfg_conn)
+            try:
+                result = knowledge_service.generate_digest(title=item["title"], raw=item["raw"], config=config)
+            except Exception as exc:  # LLMError / LLMParseError / ValueError
+                _die(f"已存原文（id={item['id']}），但整理失败：{exc}")
+            item = knowledge_service.update_item(
+                conn,
+                item["id"],
+                title=result["title"] or title or "",
+                tags=result["tags"] or item["tags"] or tags,
+                content=result["content"],
+                content_source="ai",
+            )
+        result_item = item
+    finally:
+        conn.close()
+    if json_out:
+        typer.echo(json.dumps(result_item, ensure_ascii=False))
+        return
+    typer.echo(f"已存词条：{_fmt_item_brief(result_item)}")
+    if result_item.get("source_url"):
+        typer.echo(f"  来源：{result_item['source_url']}")
+    if not result_item["content"]:
+        typer.secho("  未整理：跑 charvar knowledge digest <id> 生成笔记", fg=typer.colors.YELLOW)
+
+
+@knowledge_app.command("list")
+def knowledge_list(
+    q: str = typer.Option("", "--q", help="关键词（LIKE 全文过滤）"),
+    tag: str = typer.Option("", "--tag", help="标签过滤，逗号分隔（AND）"),
+    source_type: str = typer.Option("", "--source", help="来源过滤：x/github/web/manual"),
+    limit: int = typer.Option(200, "--limit", help="最多返回条数"),
+    json_out: bool = typer.Option(False, "--json", help="结果以 JSON 输出（外部 agent）"),
+) -> None:
+    from charvar import knowledge as knowledge_service
+
+    with storage.connect() as conn:
+        items = knowledge_service.list_items(conn, q=q, tag=tag, source_type=source_type, limit=limit)
+    if json_out:
+        typer.echo(json.dumps(items, ensure_ascii=False))
+        return
+    if not items:
+        typer.echo("（没有词条）")
+        return
+    for item in items:
+        typer.echo(_fmt_item_brief(item))
+
+
+@knowledge_app.command("show")
+def knowledge_show(
+    item_id: str = typer.Argument(..., help="词条 id"),
+    raw: bool = typer.Option(False, "--raw", help="只看原文（缺省看整理笔记）"),
+) -> None:
+    from charvar import knowledge as knowledge_service
+
+    with storage.connect() as conn:
+        item = knowledge_service.get_item(conn, item_id)
+    if item is None:
+        _die(f"词条不存在：{item_id}")
+    typer.echo(f"id: {item['id']}")
+    typer.echo(f"title: {item['title']}")
+    typer.echo(f"tags: {','.join(item['tags'])}")
+    typer.echo(f"source: {item['source_type']} {item['source_url']}（作者 {item['author'] or '未知'}）")
+    typer.echo(f"状态: {'已整理' if item['content'] else '只存原文'}（raw {len(item['raw'])} 字符）")
+    typer.echo("---")
+    typer.echo(item["raw"] if raw else (item["content"] or "（还没有整理笔记）"))
+
+
+@knowledge_app.command("edit")
+def knowledge_edit(
+    item_id: str = typer.Argument(..., help="词条 id"),
+    title: Optional[str] = typer.Option(None, "--title", help="新标题"),
+    tags: Optional[str] = typer.Option(None, "--tags", help="新标签（逗号分隔；替换全部）"),
+    raw_file: Optional[str] = typer.Option(None, "--raw-file", help="用文件内容替换原文（- 表示 stdin）"),
+    content_file: Optional[str] = typer.Option(None, "--content-file", help="用文件内容替换整理笔记（- 表示 stdin）"),
+) -> None:
+    """手动改词条（不传的参数不动；原文/笔记用文件替换是刻意的——终端里贴长 Markdown 不友好）。"""
+    from charvar import knowledge as knowledge_service
+
+    updates: dict = {}
+    if raw_file is not None:
+        updates["raw"] = sys.stdin.read() if raw_file == "-" else Path(raw_file).read_text(encoding="utf-8")
+    if content_file is not None:
+        updates["content"] = sys.stdin.read() if content_file == "-" else Path(content_file).read_text(encoding="utf-8")
+        updates["content_source"] = "manual"
+    with storage.connect() as conn:
+        item = knowledge_service.update_item(
+            conn, item_id, title=title, tags=tags, content_source="manual", **updates
+        )
+    if item is None:
+        _die(f"词条不存在：{item_id}")
+    typer.echo(f"已更新：{_fmt_item_brief(item)}")
+
+
+@knowledge_app.command("digest")
+def knowledge_digest(
+    item_id: str = typer.Argument(..., help="词条 id"),
+    json_out: bool = typer.Option(False, "--json", help="结果以 JSON 输出（外部 agent）"),
+) -> None:
+    """用 LLM 把原文整理成结构化笔记（重跑会覆盖现有整理,原文不动）。"""
+    from charvar import knowledge as knowledge_service
+    from charvar import settings_service
+
+    with storage.connect() as conn:
+        item = knowledge_service.get_item(conn, item_id)
+        if item is None:
+            _die(f"词条不存在：{item_id}")
+        if not item["raw"]:
+            _die("该词条没有原文，无法整理（先补 raw：charvar knowledge edit）")
+        config = settings_service.llm_overrides(conn)
+    try:
+        result = knowledge_service.generate_digest(title=item["title"], raw=item["raw"], config=config)
+    except Exception as exc:
+        _die(f"整理失败：{exc}")
+    with storage.connect() as conn:
+        item = knowledge_service.update_item(
+            conn,
+            item_id,
+            title=result["title"],
+            tags=result["tags"],
+            content=result["content"],
+            content_source="ai",
+        )
+    if json_out:
+        assert item is not None
+        typer.echo(json.dumps(item, ensure_ascii=False))
+        return
+    assert item is not None
+    typer.echo(f"已整理：{_fmt_item_brief(item)}")
+    typer.echo("---")
+    typer.echo(item["content"])
+
+
+@knowledge_app.command("delete")
+def knowledge_delete(
+    item_id: str = typer.Argument(..., help="词条 id"),
+) -> None:
+    """删除词条（原文与笔记一起去，不可恢复）。"""
+    from charvar import knowledge as knowledge_service
+
+    with storage.connect() as conn:
+        deleted = knowledge_service.delete_item(conn, item_id)
+    if not deleted:
+        _die(f"词条不存在：{item_id}")
+    typer.echo(f"已删除：{item_id}")
+
 
 def main() -> None:
     """console script 入口（pyproject.toml 声明 charvar.cli:main）。"""

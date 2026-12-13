@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>charvar · 知识</title><link rel="stylesheet" href="/static/style.css"><link rel="icon" type="image/svg+xml" href="/static/favicon.svg"><link rel="alternate icon" type="image/png" sizes="1024x1024" href="/static/icon.png"><link rel="apple-touch-icon" href="/static/icon.png"></head><body>
+<!-- 真多页页面文件：顶栏由 nav.js 渲染；分组容器只用 .form-section（见 .superdesign/design-system.md）。
+     脚本清单见文件尾；加新页 = 本文件 + nav.js NAV_PAGES + charvar/api.py 路由表三处同步 -->
+<header class="topbar"></header>
+<main>
+<section id="page-knowledge">
+<div class="card"><div class="row-head"><h2>存档</h2><span class="hint">X / GitHub 链接自动抓原文，其他网站切「手动文本」粘贴</span></div>
+<div class="form-section">
+<div class="form-section-title">来源</div>
+<div class="segmented seg-sm" id="kb-source-mode"><button type="button" class="seg active" data-mode="url">链接抓取</button><button type="button" class="seg" data-mode="raw">手动文本</button></div>
+<div id="kb-url-block">
+<label>原帖链接<input id="kb-url" type="text" placeholder="https://x.com/… 或 https://github.com/…"></label>
+</div>
+<div id="kb-raw-block" hidden>
+<label aria-label="原文"><textarea id="kb-raw" rows="6" placeholder="粘贴原文（Markdown 即存原文）"></textarea></label>
+</div>
+</div>
+<div class="form-section">
+<div class="form-section-title">信息</div>
+<div class="form-grid">
+<label>标题<input id="kb-title" type="text" placeholder="留空按抓取结果自动生成"></label>
+<label>标签（逗号分隔）<input id="kb-tags" type="text" placeholder="构图, 提示词技巧"></label>
+</div>
+</div>
+<div class="actions">
+<button id="btn-kb-add-digest" class="primary">存档并整理</button>
+<button id="btn-kb-add-raw">只存原文</button>
+<span id="kb-add-status" class="status"></span>
+</div>
+</div>
+
+<div class="card"><div class="row-head"><h2>词条库</h2><div class="actions"><input id="kb-search" type="text" class="btn" placeholder="搜标题/原文/笔记…" style="width: 220px; height: 30px;"><button id="btn-kb-refresh" class="btn-icon" data-icon="refresh" title="刷新" aria-label="刷新"></button></div></div>
+<div class="chip-row" id="kb-tag-chips"><span class="hint">暂无标签</span></div>
+<div class="table-wrap"><table id="kb-table">
+<thead><tr><th>词条</th><th>标签</th><th>状态</th><th>存档时间</th><th></th></tr></thead>
+<tbody></tbody>
+</table></div>
+</div>
+
+<div class="card" id="kb-detail-card" hidden><div class="row-head"><h2 id="kb-detail-title"></h2><div class="actions">
+<a id="kb-detail-link" class="btn" target="_blank" rel="noopener noreferrer" hidden>打开原文</a>
+<span class="badge" id="kb-detail-source"></span>
+<button id="btn-kb-digest" class="btn-sm">AI 整理</button>
+<button id="btn-kb-delete" class="btn-icon" data-icon="trash" title="删除词条" aria-label="删除词条"></button>
+</div></div>
+<div class="segmented seg-sm" id="kb-detail-view"><button type="button" class="seg active" data-view="content">整理笔记</button><button type="button" class="seg" data-view="raw">原文</button><button type="button" class="seg" data-view="edit">编辑</button></div>
+<div id="kb-view-content"><div class="md-view" id="kb-md-view" hidden></div><span id="kb-content-empty" class="hint">还没有整理笔记——点上方「AI 整理」，或切「编辑」手写</span></div>
+<div id="kb-view-raw" hidden><div id="kb-raw-view" class="pose-action-text" style="max-height: 60vh;"></div></div>
+<div id="kb-view-edit" hidden>
+<div class="form-section">
+<div class="form-section-title">信息</div>
+<div class="form-grid">
+<label>标题<input id="kb-edit-title" type="text"></label>
+<label>标签（逗号分隔）<input id="kb-edit-tags" type="text"></label>
+</div>
+</div>
+<div class="form-section">
+<div class="form-section-title">原文（存档层）</div>
+<label aria-label="原文"><textarea id="kb-edit-raw" rows="8" class="mono"></textarea></label>
+</div>
+<div class="form-section">
+<div class="form-section-title">整理笔记（可用层）</div>
+<label aria-label="整理笔记"><textarea id="kb-edit-content" rows="14" class="mono"></textarea></label>
+</div>
+<div class="actions"><button id="btn-kb-save" class="primary">保存修改</button><span id="kb-edit-status" class="status"></span></div>
+</div>
+</div>
+</section>
+</main><script src="/static/core.js"></script><script src="/static/nav.js"></script><script src="/static/media.js"></script><script src="/static/knowledge.js"></script></body></html>

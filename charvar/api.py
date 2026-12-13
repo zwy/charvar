@@ -28,6 +28,7 @@ from charvar import adhoc_video as adhoc_video_service
 from charvar import adhoc_tts as adhoc_tts_service
 from charvar import adhoc_music as adhoc_music_service
 from charvar import adhoc_gif as adhoc_gif_service
+from charvar import knowledge as knowledge_service
 from charvar import dreamina_image
 from charvar import dreamina_video
 from charvar import openrouter_image
@@ -91,6 +92,7 @@ _PAGE_ROUTES = {
     "/ui/costumes": "costumes.html",
     "/ui/faces": "faces.html",
     "/ui/runs": "runs.html",
+    "/ui/knowledge": "knowledge.html",
     "/ui/settings": "settings.html",
 }
 
@@ -539,6 +541,26 @@ class GifGenerateRequest(BaseModel):
     quality: str | None = None  # 目录声明才发
     seed: str = ""  # 空 = 不发送
     references: list[AdhocReferenceSpec] = Field(default_factory=list)
+
+
+class KnowledgeCreateRequest(BaseModel):
+    """「知识」页的存档请求：url 自动抓（X/GitHub），或 raw 手动贴文本；digest 可选当场整理。"""
+
+    url: str = ""  # 空 = 手动模式（raw 必给）
+    raw: str = ""  # 手动原文；url 给了时服务端抓取结果覆盖它
+    title: str = ""
+    tags: str = ""  # 逗号分隔
+    item_id: str = ""  # 缺省按标题 slug
+    overwrite: bool = False
+    digest: bool = False  # True = 存完当场调 LLM 整理（覆盖 content）
+
+
+class KnowledgeUpdateRequest(BaseModel):
+    title: str | None = None  # None = 不改
+    tags: str | None = None
+    raw: str | None = None
+    content: str | None = None
+    content_source: str = "manual"  # content 改动时记 manual / ai
 
 
 def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
@@ -3656,6 +3678,133 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
         except recipes_service.PresetError as exc:
             raise HTTPException(getattr(exc, "status", 404), str(exc)) from exc
         return {"ok": True, "deleted": run_id}
+
+    # ---- 知识库（charvar.knowledge：raw 原文存档 + content 整理笔记，无向量化） ----
+
+    @app.get("/knowledge/tags")
+    def api_knowledge_tags() -> list[dict[str, Any]]:
+        with _db() as conn:
+            return knowledge_service.tags_summary(conn)
+
+    @app.get("/knowledge")
+    def api_knowledge_list(
+        q: str = Query(""),
+        tag: str = Query(""),
+        source_type: str = Query(""),
+        limit: int = Query(200, le=1000),
+    ) -> list[dict[str, Any]]:
+        with _db() as conn:
+            return knowledge_service.list_items(
+                conn, q=q, tag=tag, source_type=source_type, limit=limit
+            )
+
+    @app.post("/knowledge")
+    def api_knowledge_create(req: KnowledgeCreateRequest) -> dict[str, Any]:
+        fetched: dict[str, Any] = {}
+        raw = req.raw
+        if req.url.strip():
+            try:
+                fetched = knowledge_service.fetch_source(req.url.strip())
+            except knowledge_service.KnowledgeError as exc:
+                raise HTTPException(400, str(exc)) from exc
+            raw = fetched["raw"]
+        if not (raw or "").strip():
+            raise HTTPException(400, "没有原文：给 url 自动抓取，或贴 raw 手动保存")
+        with _db() as conn:
+            try:
+                item = knowledge_service.add_item(
+                    conn,
+                    title=req.title or fetched.get("title") or "",
+                    raw=raw,
+                    source_type=fetched.get("source_type") or ("web" if req.url.strip() else "manual"),
+                    source_url=fetched.get("source_url") or req.url.strip(),
+                    author=fetched.get("author") or "",
+                    tags=req.tags,
+                    captured_at=fetched.get("captured_at") or "",
+                    item_id=req.item_id or "",
+                    overwrite=req.overwrite,
+                )
+            except knowledge_service.KnowledgeError as exc:
+                raise HTTPException(400, str(exc)) from exc
+            if req.digest:
+                config = settings_service.llm_overrides(conn)
+                try:
+                    result = knowledge_service.generate_digest(
+                        title=item["title"], raw=item["raw"], config=config
+                    )
+                except Exception as exc:  # noqa: BLE001 - LLM 失败时词条已存好，别 500 丢档
+                    item["warning"] = f"已存原文，整理失败：{exc}"
+                else:
+                    item = knowledge_service.update_item(
+                        conn,
+                        item["id"],
+                        title=result["title"],
+                        tags=result["tags"],
+                        content=result["content"],
+                        content_source="ai",
+                    )
+        assert item is not None
+        return item
+
+    @app.get("/knowledge/{item_id}")
+    def api_knowledge_get(item_id: str) -> dict[str, Any]:
+        with _db() as conn:
+            item = knowledge_service.get_item(conn, item_id)
+        if item is None:
+            raise HTTPException(404, f"词条不存在：{item_id}")
+        return item
+
+    @app.put("/knowledge/{item_id}")
+    def api_knowledge_update(item_id: str, req: KnowledgeUpdateRequest) -> dict[str, Any]:
+        with _db() as conn:
+            try:
+                item = knowledge_service.update_item(
+                    conn,
+                    item_id,
+                    title=req.title,
+                    tags=req.tags,
+                    raw=req.raw,
+                    content=req.content,
+                    content_source=req.content_source,
+                )
+            except knowledge_service.KnowledgeError as exc:
+                raise HTTPException(400, str(exc)) from exc
+        if item is None:
+            raise HTTPException(404, f"词条不存在：{item_id}")
+        return item
+
+    @app.post("/knowledge/{item_id}/digest")
+    def api_knowledge_digest(item_id: str) -> dict[str, Any]:
+        with _db() as conn:
+            item = knowledge_service.get_item(conn, item_id)
+            if item is None:
+                raise HTTPException(404, f"词条不存在：{item_id}")
+            if not item["raw"]:
+                raise HTTPException(400, "该词条没有原文，无法整理")
+            config = settings_service.llm_overrides(conn)
+        try:
+            result = knowledge_service.generate_digest(title=item["title"], raw=item["raw"], config=config)
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(400, f"整理失败：{exc}") from exc
+        with _db() as conn:
+            item = knowledge_service.update_item(
+                conn,
+                item_id,
+                title=result["title"],
+                tags=result["tags"],
+                content=result["content"],
+                content_source="ai",
+            )
+        assert item is not None
+        return item
+
+    @app.delete("/knowledge/{item_id}")
+    def api_knowledge_delete(item_id: str) -> dict[str, Any]:
+        with _db() as conn:
+            deleted = knowledge_service.delete_item(conn, item_id)
+        if not deleted:
+            raise HTTPException(404, f"词条不存在：{item_id}")
+        return {"ok": True, "deleted": item_id}
 
     @app.get("/api/version")
     def api_version() -> dict[str, str]:

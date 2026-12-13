@@ -24,6 +24,7 @@ PAGE_NEEDLE_IDS = {
     "costumes": ["costume-page-root"],
     "faces": ["face-page-root"],
     "runs": ["runs-table"],
+    "knowledge": ["kb-url", "kb-raw", "kb-table", "kb-md-view"],
     "settings": ["set-llm-base", "set-or-t2i-model", "settings-sizes"],
 }
 

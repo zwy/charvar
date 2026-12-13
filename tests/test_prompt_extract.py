@@ -81,6 +81,11 @@ def test_brief_carries_original_and_label_vocabulary():
         assert label in brief
     assert "镜头" not in prompt_extract._KEYPOINT_IMAGE_LABELS
     assert "镜头" in prompt_extract._KEYPOINT_VIDEO_LABELS
+    # 模型名入 tags 的规则要写进 brief（保留原文写法、不受中文标签限制、别臆测）
+    for phrase in ("生成模型", "常见写法", "臆测"):
+        assert phrase in brief
+    for model in ("ChatGPT", "Grok", "Muse", "即梦"):
+        assert model in brief
 
 
 def _fake_chat_json(monkeypatch, card=None, store=None):

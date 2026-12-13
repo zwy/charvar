@@ -148,6 +148,24 @@ CREATE TABLE IF NOT EXISTS face_favorites (
     created_at TEXT NOT NULL,
     PRIMARY KEY (source_id, face_id)
 );
+CREATE TABLE IF NOT EXISTS knowledge_items (
+    -- 知识库词条：外部内容（X/GitHub/网页）或手动笔记。
+    -- raw = 来源原文逐字（存档层，永不程序性改写）；content = 整理后的可用笔记
+    -- （LLM 起草或手写，可随时编辑）。source_type: x / github / web / manual。
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL DEFAULT '',
+    tags TEXT NOT NULL DEFAULT '',                -- 逗号分隔（SQLite LIKE 过滤即够，不建向量）
+    source_type TEXT NOT NULL DEFAULT 'manual',
+    source_url TEXT NOT NULL DEFAULT '',
+    author TEXT NOT NULL DEFAULT '',
+    raw TEXT NOT NULL DEFAULT '',
+    content TEXT NOT NULL DEFAULT '',             -- 空 = 未整理
+    content_source TEXT NOT NULL DEFAULT '',      -- ai / manual / 空 = 未整理
+    captured_at TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_knowledge_tags ON knowledge_items(tags);
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value_json TEXT NOT NULL,
