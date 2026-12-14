@@ -97,6 +97,33 @@ def _fake_chat_json(monkeypatch, card=None, store=None):
     monkeypatch.setattr(llm, "chat_json", fake)
 
 
+def test_signature_modes_inject_rule():
+    # replace/remove 进 brief，keep 不提及签名名；非法模式报错
+    assert "JingWei_AI" not in prompt_extract._brief("示例原文", "keep")
+    replace = prompt_extract._brief("示例原文", "replace")
+    assert "JingWei_AI" in replace and "唯一允许偏差" in replace
+    remove = prompt_extract._brief("示例原文", "remove")
+    assert "不要出现任何文字、水印或标志" in remove and "JingWei_AI" not in remove
+    with pytest.raises(ValueError, match="签名模式"):
+        prompt_extract.extract_card(text="x", signature="sign")
+
+
+def test_cli_signature_passthrough(_extract_env, monkeypatch):
+    calls: list = []
+    _fake_chat_json(monkeypatch, store=calls)
+    result = runner.invoke(cli.app, ["extract", "-", "--signature", "replace"], input="落款「DDCherry」\nprompt text\n")
+    assert result.exit_code == 0, result.output
+    assert "JingWei_AI" in calls[0][0]["content"]
+    # 缺省 = remove：brief 里带删签名规则
+    calls.clear()
+    result = runner.invoke(cli.app, ["extract", "-"], input="no prompt here\n")
+    assert result.exit_code == 0, result.output
+    assert "不要出现任何文字、水印或标志" in calls[0][0]["content"]
+
+    result = runner.invoke(cli.app, ["extract", "-", "--signature", "sign"], input="x")
+    assert result.exit_code == 1 and "只支持" in _stderr(result)
+
+
 @pytest.fixture()
 def _extract_env(monkeypatch, tmp_path):
     monkeypatch.setenv("CHARVAR_DATA_DIR", str(tmp_path / "data"))

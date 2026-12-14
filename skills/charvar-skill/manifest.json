@@ -1,7 +1,7 @@
 {
   "name": "charvar-skill",
-  "version": "1.14.0",
-  "updated": "2026-12-13",
+  "version": "1.15.0",
+  "updated": "2026-12-14",
   "description": "按提示词实际出图/出视频/出动画的 Claude Code skill：ComfyUI、OpenRouter、即梦三条通路 + 视频放大（SeedVR2/FFmpeg）+ OpenRouter 语音（TTS）+ 音乐（Lyria 3）+ 动画 GIF（gpt-image-2.6）+ 主体档案 CLI + 提示词提取（帖子原文 → 结构化卡片 extract）。",
   "entrypoint": "SKILL.md",
   "files": {
@@ -11,11 +11,16 @@
   },
   "checks": {
     "command": "python3 -m pytest tests/test_skills.py",
-    "last_run": "2026-12-13",
+    "last_run": "2026-12-14",
     "result": "passed",
     "note": "本 skill 无自带脚本；由仓库级 tests/test_skills.py 校验 frontmatter、版本同步与文件清单。"
   },
   "history": [
+    {
+      "version": "1.15.0",
+      "updated": "2026-12-14",
+      "note": "extract 新增 --signature remove|replace|keep（缺省 remove）：原文提示词里的签名/落款/水印标注处理，raw_prompt 与 keypoints_prompt 同受控 —— remove 删整段签名要求并原地改写成「画面中不要出现任何文字、水印或标志」（作者名一并删）；replace 统一换成 JingWei_AI（保留位置描述与措辞）；keep=原样（此前的缺省），raw_prompt「一字不改」的逐字规则只在 keep 下完整成立，replace/remove 是唯一允许偏差。tags 语言规则同时收紧为「只收中文与英文（内容词译中文、专有名词保留英文原文）」。LLM brief 另补摄影术语防呆：three-quarter shot 是景别不是侧身，朝向按视线描述单独判断。"
+    },
     {
       "version": "1.14.0",
       "updated": "2026-12-13",

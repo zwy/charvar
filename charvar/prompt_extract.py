@@ -21,6 +21,11 @@ _TAG_MAX_LEN = 12
 
 _KINDS = ("image", "video", "other")
 
+# 签名/落款处理模式（--signature，缺省 remove）。用户签名固定 JingWei_AI
+# （2026-12-14 拍板）；keep=原样保留（raw_prompt 逐字规则不变），
+# replace/remove 会让 LLM 动提示词原文（raw 与 keypoints 两字段同受控）。
+SIGNATURE_MODES = ("keep", "replace", "remove")
+
 # keypoints_prompt 的固定中文标签与顺序（全中文策略，用户 2026-12-13 拍板）；
 # 不适用的段由 LLM 省略，顺序不许乱。
 _KEYPOINT_IMAGE_LABELS = (
@@ -52,7 +57,29 @@ def _video_section_example() -> str:
     return "、".join(f"{label}：…" for label in _KEYPOINT_VIDEO_LABELS)
 
 
-def _brief(text: str) -> str:
+_SIGNATURE_NAME = "JingWei_AI"
+
+_SIGNATURE_RULES = {
+    "keep": "",
+    "replace": (
+        "   另注：原文提示词里若有签名/落款/水印标注（如「除左下角「××」纤巧清晰手写"
+        f"落款外…」这类整段要求），把所有签名文本统一替换成「{_SIGNATURE_NAME}」，"
+        "保留位置描述与该段其余措辞不变（例句会变成「除左下角「"
+        f"{_SIGNATURE_NAME}」纤巧清晰手写落款外，画面其余区域不要出现任何其他文字、"
+        "水印或标志」）；原文没有签名标注时保持原样，不要主动加签名；"
+        "这是 raw_prompt「原样一字不改」的唯一允许偏差；\n"
+    ),
+    "remove": (
+        "   另注：原文提示词里若有签名/落款/水印标注（含指向任何作者名、水印文本"
+        "「不要出现其他文字」之类的整段要求），删掉这些整段要求，并原地改写成"
+        "一句「画面中不要出现任何文字、水印或标志」；签名文本本身（作者名）"
+        "一并删掉；原文没有就保持原样不改写；"
+        "这是 raw_prompt「原样一字不改」的唯一允许偏差；\n"
+    ),
+}
+
+
+def _brief(text: str, signature_mode: str = "keep") -> str:
     return (
         "你是提示词整理员。下面是一段发布的帖子原文（可能混着闲聊、hashtag、"
         "发布说明），里面有一个可复用的图片或视频生成提示词。请提取并整理。\n"
@@ -79,11 +106,17 @@ def _brief(text: str) -> str:
         "正文里完全没有提示词时留空字符串；\n"
         "5. keypoints_prompt：把 raw_prompt 整理成【全中文】结构化分段提示词，"
         "每行一段、格式「标签：内容」，只可用以下标签且顺序不变：\n"
+        "   摄影术语按摄影惯例翻译，景别与身体朝向分开写，别混："
+        "three-quarter shot 指「三分之四身长取景」（头顶到大腿/膝部附近入画，"
+        "是景别不是侧身），身体朝向按正文里的姿势/视线描述单独判断"
+        "（head is turned slightly as she looks directly into the camera 这类"
+        "写的是头微转、正对镜头，不是侧身）；\n"
         f"   image 用：{_image_section_example()}\n"
         f"   video 用：{_video_section_example()}\n"
         "   不适用的段整行省略；所有描述译写成中文、不留外文；"
         "内容要自含完整（不依赖读原文也能直接复用），保持每段的描述粒度，"
         "不要扩写成散文也不要丢细节；\n"
+        f"{_SIGNATURE_RULES[signature_mode]}"
         "6. 只输出 JSON。"
     )
 
@@ -125,8 +158,15 @@ def validate_card(data: dict) -> dict:
     }
 
 
-def extract_card(*, text: str, config: dict | None = None) -> dict:
-    """提取并清洗卡片；LLM 失败抛 LLMError，输出非法抛 ValueError。"""
-    messages = [{"role": "user", "content": _brief(str(text or "").strip())}]
+def extract_card(*, text: str, signature: str = "remove", config: dict | None = None) -> dict:
+    """提取并清洗卡片；LLM 失败抛 LLMError，输出非法抛 ValueError。
+
+    signature：remove（删掉所有签名要求，缺省）/ keep（原样——raw_prompt 逐字规则
+    只在此模式下完整成立）/ replace（签名统一换成 _SIGNATURE_NAME）；raw_prompt 与
+    keypoints_prompt 两字段同受该模式控制。详见 _SIGNATURE_RULES 与 --signature 的 help。
+    """
+    if signature not in SIGNATURE_MODES:
+        raise ValueError(f"未知签名模式 {signature}（只支持 {'/'.join(SIGNATURE_MODES)}）")
+    messages = [{"role": "user", "content": _brief(str(text or "").strip(), signature)}]
     data = llm.chat_json(messages, config=config, schema=_SCHEMA, schema_name="prompt_card")
     return validate_card(data)

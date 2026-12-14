@@ -5,8 +5,8 @@ description: Generate images with the charvar project's ComfyUI, OpenRouter, or 
 
 # charvar 生图
 
-版本：1.14.0  
-更新：2026-12-13
+版本：1.15.0  
+更新：2026-12-14
 
 通过 charvar 项目的 CLI 出图。三条后端：**comfyui**（本机/局域网 ComfyUI）、
 **openrouter**（OpenRouter 在线生图）和 **dreamina**（即梦官方画布 CLI `dreamina-canvas`，消耗即梦积分）。
@@ -225,6 +225,11 @@ charvar 的网页顶栏也有「图片」页签（`http://127.0.0.1:8710`），�
 ```bash
 ~/.local/bin/charvar extract <帖子原文.txt>
 # 或从 stdin：cat post.txt | ~/.local/bin/charvar extract
+# --signature remove|replace|keep：原文里的签名/落款/水印标注怎么处理
+#   remove（缺省）= 删掉整段签名要求并改写成「画面中不要出现任何文字、水印或标志」
+#   replace = 统一换成 JingWei_AI（保留位置描述与其余措辞）
+#   keep = 原样保留（raw_prompt「一字不改」只在此模式下完整成立）
+# raw_prompt 与 keypoints_prompt 两字段同受该模式控制
 ```
 
 stdout 打印卡片 JSON（pretty、中文），5 字段：

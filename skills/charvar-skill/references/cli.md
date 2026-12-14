@@ -304,6 +304,7 @@ SSE 流收完才返回，整曲可能要几分钟。流派/节奏/乐器/是否�
 | 参数 | 类型 | 说明 |
 |---|---|---|
 | `<text_file>` | path | 帖子原文纯文本文件（.txt/.md/任意文本）；缺省或 `-` 读 stdin |
+| `--signature` | enum(`remove` 缺省 / `replace` / `keep`) | 原文提示词里的签名/落款/水印标注处理，raw_prompt 与 keypoints_prompt 同受控：`remove` = 删掉整段签名要求并原地改写成「画面中不要出现任何文字、水印或标志」（作者名一并删）；`replace` = 签名文本统一换成 `JingWei_AI`（保留位置描述与该段其余措辞）；`keep` = 原样保留（本通路 raw_prompt「一字不改」的逐字规则只在此模式下完整成立——replace/remove 是唯一允许偏差）。原文没有签名标注时保持原样，不主动加签名 |
 
 输出（pretty JSON，5 字段）：
 

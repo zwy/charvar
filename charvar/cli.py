@@ -945,12 +945,18 @@ def extract_cmd(
     text_file: Optional[str] = typer.Argument(
         None, help="帖子原文纯文本文件（.txt/.md/任意文本）；缺省或 - 读 stdin",
     ),
+    signature: str = typer.Option(
+        "remove", "--signature",
+        help="提示词里的签名/落款处理：remove=删掉所有签名要求（缺省）/ replace=统一换成 JingWei_AI / keep=原样",
+    ),
 ) -> None:
     """从一段帖子原文里提取生成提示词，出结构化卡片 JSON（title/tags/kind/raw/keypoints）。"""
     from charvar import llm as llm_service
     from charvar import prompt_extract
     from charvar import settings_service
 
+    if signature not in prompt_extract.SIGNATURE_MODES:
+        _die(f"--signature 只支持 {'/'.join(prompt_extract.SIGNATURE_MODES)}")
     if text_file not in (None, "-"):
         text = Path(text_file).read_text(encoding="utf-8")
     elif sys.stdin.isatty():
@@ -962,7 +968,7 @@ def extract_cmd(
     with storage.connect() as conn:
         config = settings_service.llm_overrides(conn)
     try:
-        card = prompt_extract.extract_card(text=text, config=config)
+        card = prompt_extract.extract_card(text=text, signature=signature, config=config)
     except llm_service.LLMError as exc:
         _die(f"LLM 调用失败：{exc}")
     except ValueError as exc:
