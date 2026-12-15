@@ -1,0 +1,18 @@
+---
+name: korean_office_squat_gaze
+type: recipe
+version: 1
+title: 晨光浅影·职场抬眸（制服职业包臀裙 11-T01：并膝蹲姿高机位俯拍）
+doc: korean_office_squat_gaze.md
+seed: 0
+steps:
+- kind: adhoc_image
+  label: 职场抬眸
+  manual: false
+  backend: comfyui
+  aspect: "2:3"
+  seed: 20261214
+  negative_prompt: |
+    two people, multiple people, front level view, low angle shot, direct 90-degree top-down view, standing pose, sitting on chair, kneeling on both knees, legs spread apart, looking away from camera, overly raised head, holding folder with both hands, floating folder, laptop, distorted body proportions, oversized head, inflated knees, fused legs, bent ankles, wrong finger count, pure white or black or colorful suit, blouse instead of knit top, pleated skirt, trousers, sheer or transparent clothing, clothing slipping down, upskirt, deliberately sexy pose, heavy makeup, oversized contact lenses, plastic skin, over-smoothed skin, beauty filter, fake facial highlights, luxury bedroom, hotel, complex furniture, cluttered office, other people in background, harsh light, blown out window highlights, heavy HDR, fisheye, heavy bokeh, cartoon, anime, 3d render, text, watermark
+  prompt: |
+    Ultra photorealistic adult East Asian office woman, 26 years old, elegant Korean beauty, delicate oval face, expressive dark brown eyes, natural porcelain skin, soft rosy lips, gentle subtle smile, chestnut brown hair tied in a loose low bun, wispy see-through bangs, loose face-framing strands, light greige tailored blazer, ivory ribbed knit top, matching fitted office skirt, natural nude sheer stockings, beige pointed-toe pumps, holding a pale blue-gray A4 document folder against her left side, natural deep squatting pose, knees together, torso leaning slightly forward, right arm reaching toward the floor, head slightly tilted, looking directly upward at the camera, high-angle photography, 45-degree downward camera perspective, standing coworker POV, realistic foreshortening, modern office interior, light gray textured carpet, soft rectangular sunlight patches, bright natural window lighting, creamy neutral color palette, soft facial shadows, realistic skin pores, detailed fabric textures, natural smartphone photography, candid corporate lifestyle portrait, 2:3 vertical composition, high-detail 8K realism.
