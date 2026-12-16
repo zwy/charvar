@@ -683,3 +683,86 @@ def test_list_recent_offset_paging(env):
     (adhoc.adhoc_root() / "adhoc_20300101-000099_zz").mkdir()
     assert adhoc.count_recent() == 5
     assert len(adhoc.list_recent(limit=20, offset=99)) == 0
+
+
+def test_list_recent_search_and_backend_filter(env):
+    _touch_recent_run(env, "adhoc_20300101-000001_aa1", {
+        "created_at": "2030-01-01 10:00:01",
+        "request": {
+            "backend": "comfyui", "prompt": "a red apple on a wooden table",
+            "seed": 42, "aspect_ratio": "1:1", "resolution": "2k",
+        },
+    })
+    _touch_recent_run(env, "adhoc_20300101-000002_aa2", {
+        "created_at": "2030-01-02 11:00:02",
+        "request": {
+            "backend": "openrouter", "prompt": "a blue cat on a sofa",
+            "negative_prompt": "blurry", "seed": 777, "aspect_ratio": "9:16",
+            "resolution": "1.5K", "model": "meta/muse-image",
+        },
+    })
+    _touch_recent_run(env, "adhoc_20300101-000003_aa3", {
+        "created_at": "2030-01-03 12:00:03",
+        "request": {
+            "backend": "dreamina", "prompt": "雨中的女孩 RED APPLE",
+            "seed": 7, "aspect_ratio": "3:4", "resolution": "2K", "model": "seedream_4.7",
+        },
+    })
+
+    # 提示词命中（大小写不敏感；时间倒序）
+    assert [r["run_id"] for r in adhoc.list_recent(q="apple")] == [
+        "adhoc_20300101-000003_aa3",
+        "adhoc_20300101-000001_aa1",
+    ]
+    # 多词 AND 语义（同 core.js matchesQuery）
+    assert [r["run_id"] for r in adhoc.list_recent(q="red  APPLE")] == [
+        "adhoc_20300101-000003_aa3",
+        "adhoc_20300101-000001_aa1",
+    ]
+    assert adhoc.list_recent(q="red cat") == []
+    # 提示词之外的字段：run_id / 日期 / seed / 模型 / 负向提示词 / 供应商中文别名
+    assert [r["run_id"] for r in adhoc.list_recent(q="000002")] == ["adhoc_20300101-000002_aa2"]
+    assert [r["run_id"] for r in adhoc.list_recent(q="2030-01-02")] == ["adhoc_20300101-000002_aa2"]
+    assert [r["run_id"] for r in adhoc.list_recent(q="777")] == ["adhoc_20300101-000002_aa2"]
+    assert [r["run_id"] for r in adhoc.list_recent(q="muse")] == ["adhoc_20300101-000002_aa2"]
+    assert [r["run_id"] for r in adhoc.list_recent(q="blurry")] == ["adhoc_20300101-000002_aa2"]
+    assert [r["run_id"] for r in adhoc.list_recent(q="即梦")] == ["adhoc_20300101-000003_aa3"]
+    # backend 精确筛选（空 = 全部；未知值 = 空结果）
+    assert [r["run_id"] for r in adhoc.list_recent(backend="openrouter")] == ["adhoc_20300101-000002_aa2"]
+    assert adhoc.list_recent(backend="nope") == []
+    # 搜索词与 backend 叠加
+    assert [r["run_id"] for r in adhoc.list_recent(q="red apple", backend="dreamina")] == [
+        "adhoc_20300101-000003_aa3"
+    ]
+    # 计数与分页走同一过滤口径
+    assert adhoc.count_recent(q="apple") == 2
+    assert adhoc.count_recent(backend="dreamina") == 1
+    assert [r["run_id"] for r in adhoc.list_recent(limit=1, offset=1, q="apple")] == [
+        "adhoc_20300101-000001_aa1"
+    ]
+
+
+def test_list_recent_cache_tracks_add_delete_and_rewrite(env):
+    _touch_recent_run(env, "adhoc_20300101-000001_aa1", {
+        "created_at": "", "request": {"prompt": "apple"},
+    })
+    assert adhoc.count_recent(q="apple") == 1
+    # 新增 run 进缓存
+    _touch_recent_run(env, "adhoc_20300101-000002_aa2", {
+        "created_at": "", "request": {"prompt": "banana"},
+    })
+    assert adhoc.count_recent() == 2
+    assert adhoc.count_recent(q="banana") == 1
+    # manifest 改写后重读（mtime 变化）
+    import os
+
+    path = adhoc.run_dir("adhoc_20300101-000002_aa2") / "manifest.json"
+    path.write_text(json.dumps({"created_at": "", "request": {"prompt": "cherry"}}), encoding="utf-8")
+    os.utime(path, ns=(path.stat().st_atime_ns, path.stat().st_mtime_ns + 1_000_000))
+    assert adhoc.count_recent(q="cherry") == 1
+    assert adhoc.count_recent(q="banana") == 0
+    # 删除目录后缓存剔除
+    import shutil
+
+    shutil.rmtree(adhoc.run_dir("adhoc_20300101-000001_aa1"))
+    assert [r["run_id"] for r in adhoc.list_recent()] == ["adhoc_20300101-000002_aa2"]

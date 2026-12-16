@@ -260,51 +260,124 @@ def _recent_run_names() -> list[str]:
     return names
 
 
-def count_recent() -> int:
-    """manifest 留痕的 run 总数（「最近生成」翻页用）。"""
-    return len(_recent_run_names())
+# 搜索素材里的供应商别名：中文/英文都能搜到（前端筛选键仍是 backend 原值）
+_BACKEND_SEARCH_ALIASES = {"dreamina": "即梦"}
+
+# 最近生成索引：全库搜索要读所有 manifest（4400 条约 1s），缓存后每次列表/搜索
+# 只做一次目录名重列 + 逐 manifest stat（~20ms），新增/删除/改写只重读变化的那几条。
+_RECENT_CACHE: dict[str, Any] = {"root": "", "entries": {}}
 
 
-def list_recent(limit: int = 20, offset: int = 0) -> list[dict[str, Any]]:
+def _load_manifest_entry(path: Path, name: str) -> tuple[dict[str, Any], str] | None:
+    """读一条 manifest → (列表记录, 搜索素材串)；坏 manifest 返回 None（跳过）。"""
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    result = manifest.get("result") or {}
+    request = manifest.get("request") or {}
+    status = "error" if manifest.get("error") else (result.get("status") or "ready")
+    thumbs = path.parent / "thumbs"
+    has_image = status == "ready" and thumbs.is_dir() and any(thumbs.iterdir())
+    record = {
+        "run_id": name,
+        "created_at": manifest.get("created_at") or "",
+        "backend": request.get("backend") or result.get("provider") or "",
+        "prompt": request.get("prompt") or "",
+        "aspect_ratio": request.get("aspect_ratio") or "",
+        "seed": request.get("seed"),
+        "width": result.get("width") or 0,
+        "height": result.get("height") or 0,
+        "status": status,
+        "error": manifest.get("error") or "",
+        # 只入队（--no-wait）与失败的记录没有产物 → 前端别去取图（否则是破图）
+        "has_image": has_image,
+    }
+    backend = record["backend"]
+    haystack = "\n".join(
+        str(part)
+        for part in (
+            record["prompt"],
+            request.get("negative_prompt") or "",
+            name,
+            record["created_at"],
+            record["aspect_ratio"],
+            request.get("resolution") or "",
+            backend,
+            _BACKEND_SEARCH_ALIASES.get(backend, ""),
+            request.get("model") or result.get("model") or "",
+            "" if record["seed"] is None else record["seed"],
+            status,
+        )
+        if str(part)
+    ).lower()
+    return record, haystack
+
+
+def _recent_entries() -> list[tuple[dict[str, Any], str]]:
+    """全部 manifest 留痕记录（时间倒序）+ 各自的搜索素材串，带 mtime 缓存。"""
+    root = adhoc_root()
+    names = _recent_run_names()
+    cache = _RECENT_CACHE
+    if cache["root"] != str(root):
+        cache["root"] = str(root)
+        cache["entries"] = {}
+    entries: dict[str, tuple[int, tuple[dict[str, Any], str] | None]] = cache["entries"]
+    live = set(names)
+    for stale in [n for n in entries if n not in live]:
+        del entries[stale]
+    ordered: list[tuple[dict[str, Any], str]] = []
+    for name in names:
+        path = root / name / "manifest.json"
+        try:
+            mtime = path.stat().st_mtime_ns
+        except OSError:
+            entries.pop(name, None)
+            continue
+        cached = entries.get(name)
+        if cached is None or cached[0] != mtime:
+            cached = (mtime, _load_manifest_entry(path, name))
+            entries[name] = cached
+        if cached[1] is not None:
+            ordered.append(cached[1])
+    return ordered
+
+
+def _filter_recent(q: str = "", backend: str = "") -> list[dict[str, Any]]:
+    """按 backend（精确）与 q（空白分词、全部 AND 子串命中，大小写不敏感）过滤。
+
+    与前端 core.js 的 matchesQuery 同一语义；q 匹配提示词、负向提示词、run_id、
+    日期、画幅/分辨率、seed、模型、供应商（含「即梦」别名）。
+    """
+    tokens = str(q or "").lower().split()
+    backend = str(backend or "").strip().lower()
+    out: list[dict[str, Any]] = []
+    for record, haystack in _recent_entries():
+        if backend and record["backend"].lower() != backend:
+            continue
+        if tokens and not all(tok in haystack for tok in tokens):
+            continue
+        out.append(record)
+    return out
+
+
+def count_recent(q: str = "", backend: str = "") -> int:
+    """「最近生成」总数（可带 q/backend 过滤；与 list_recent 同一口径）。"""
+    return len(_filter_recent(q, backend))
+
+
+def list_recent(
+    limit: int = 20, offset: int = 0, q: str = "", backend: str = ""
+) -> list[dict[str, Any]]:
     """最近的 生图记录（读 manifest.json，按时间倒序）。
 
-    manifest 是唯一留痕（不落 runs 表），所以这里就是扫目录；
-    offset 是翻页起点（run_id 自带时间前缀，名字倒序即时间倒序），只对窗口内的目录读 manifest。
+    manifest 是唯一留痕（不落 runs 表），所以这里扫目录（带缓存，见 _recent_entries）；
+    q/backend 过滤在分页之前，offset 是过滤后结果的翻页起点。
+    返回副本，调用方改了不会污染缓存。
     """
-    root = adhoc_root()
-    if not root.is_dir():
-        return []
+    records = _filter_recent(q, backend)
     start = max(0, int(offset))
-    window = _recent_run_names()[start : start + max(1, int(limit))]
-    records: list[dict[str, Any]] = []
-    for name in window:
-        directory = root / name
-        try:
-            manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
-        result = manifest.get("result") or {}
-        request = manifest.get("request") or {}
-        status = "error" if manifest.get("error") else (result.get("status") or "ready")
-        thumbs = directory / "thumbs"
-        has_image = status == "ready" and thumbs.is_dir() and any(thumbs.iterdir())
-        records.append(
-            {
-                "run_id": directory.name,
-                "created_at": manifest.get("created_at") or "",
-                "backend": request.get("backend") or result.get("provider") or "",
-                "prompt": request.get("prompt") or "",
-                "aspect_ratio": request.get("aspect_ratio") or "",
-                "seed": request.get("seed"),
-                "width": result.get("width") or 0,
-                "height": result.get("height") or 0,
-                "status": status,
-                "error": manifest.get("error") or "",
-                # 只入队（--no-wait）与失败的记录没有产物 → 前端别去取图（否则是破图）
-                "has_image": has_image,
-            }
-        )
-    return records
+    return [dict(r) for r in records[start : start + max(1, int(limit))]]
 
 
 

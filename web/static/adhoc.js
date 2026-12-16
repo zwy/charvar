@@ -437,7 +437,8 @@ $("#btn-adhoc-generate").addEventListener("click", async () => {
       $("#adhoc-status"),
       `完成：${out.width} × ${out.height}px，用时 ${(out.duration_ms / 1000).toFixed(1)}s`
     );
-    loadAdhocRecent(0); // 新图必然在最前，回到第一页看它
+    resetAdhocRecentFilters(); // 新图必然在最前，清掉筛选回到第一页看它
+    loadAdhocRecent(0);
   } catch (err) {
     setStatus($("#adhoc-status"), `失败：${err.message}`, true);
   } finally {
@@ -510,9 +511,32 @@ async function downloadAdhocRecentWebp(rec) {
   }
 }
 
-/* ---------- 最近生成（分页） ---------- */
+/* ---------- 最近生成（分页 + 搜索 / 供应商筛选） ---------- */
 const ADHOC_RECENT_PAGE_SIZE = 24;
-const adhocRecentState = { page: 0, seq: 0 };
+const adhocRecentState = { page: 0, seq: 0, q: "", backend: "" };
+let adhocRecentSearchTimer = null;
+
+function adhocRecentFiltered() {
+  return !!(adhocRecentState.q || adhocRecentState.backend);
+}
+
+/* 筛选行右侧计数 + 「清除筛选」显隐（只在有筛选时出现） */
+function updateAdhocRecentFilterUI(total) {
+  const filtered = adhocRecentFiltered();
+  const clearBtn = $("#btn-adhoc-recent-clear");
+  if (clearBtn) clearBtn.hidden = !filtered;
+  const countEl = $("#adhoc-recent-count");
+  if (countEl) countEl.textContent = filtered && total != null ? `匹配 ${total} 条` : "";
+}
+
+function resetAdhocRecentFilters() {
+  clearTimeout(adhocRecentSearchTimer);
+  adhocRecentState.q = "";
+  adhocRecentState.backend = "";
+  const input = $("#adhoc-recent-q");
+  if (input) input.value = "";
+  adhocSegToggle("#adhoc-recent-backend", "backend", "");
+}
 
 async function loadAdhocRecent(page = adhocRecentState.page) {
   const seq = ++adhocRecentState.seq; // 快速连点/并发的旧响应不回写新页
@@ -520,10 +544,15 @@ async function loadAdhocRecent(page = adhocRecentState.page) {
   const box = $("#adhoc-recent");
   try {
     const offset = adhocRecentState.page * ADHOC_RECENT_PAGE_SIZE;
-    const { items, total } = await apiPaged(
-      `/adhoc?limit=${ADHOC_RECENT_PAGE_SIZE}&offset=${offset}`
-    );
+    const params = new URLSearchParams({
+      limit: String(ADHOC_RECENT_PAGE_SIZE),
+      offset: String(offset),
+    });
+    if (adhocRecentState.q) params.set("q", adhocRecentState.q);
+    if (adhocRecentState.backend) params.set("backend", adhocRecentState.backend);
+    const { items, total } = await apiPaged(`/adhoc?${params.toString()}`);
     if (seq !== adhocRecentState.seq) return;
+    updateAdhocRecentFilterUI(total);
     box.innerHTML = "";
     if (!items.length) {
       if (adhocRecentState.page > 0) {
@@ -535,6 +564,9 @@ async function loadAdhocRecent(page = adhocRecentState.page) {
           total,
           goto: loadAdhocRecent,
         });
+      } else if (adhocRecentFiltered()) {
+        box.innerHTML = `<span class="hint">没有匹配的图片记录 —— 换个关键词或清除筛选</span>`;
+        document.getElementById("adhoc-recent-pager")?.remove();
       } else {
         // 全库为空：老文案 + 不出分页条
         box.innerHTML = `<span class="hint">还没有图片记录</span>`;
@@ -642,6 +674,36 @@ async function loadAdhocRecent(page = adhocRecentState.page) {
 }
 
 $("#btn-adhoc-recent-refresh").addEventListener("click", () => loadAdhocRecent());
+
+/* 搜索框：输入 250ms 防抖回到第一页（与三库搜索同语义：空白分词、全部命中） */
+$("#adhoc-recent-q").addEventListener("input", (ev) => {
+  const value = ev.target.value.trim();
+  clearTimeout(adhocRecentSearchTimer);
+  adhocRecentSearchTimer = setTimeout(() => {
+    if (adhocRecentState.q === value) return;
+    adhocRecentState.q = value;
+    loadAdhocRecent(0);
+  }, 250);
+});
+$("#adhoc-recent-q").addEventListener("keydown", (ev) => {
+  if (ev.key !== "Enter") return;
+  clearTimeout(adhocRecentSearchTimer);
+  adhocRecentState.q = ev.target.value.trim();
+  loadAdhocRecent(0);
+});
+$$("#adhoc-recent-backend .seg").forEach((btn) =>
+  btn.addEventListener("click", () => {
+    const value = btn.dataset.backend || "";
+    if (adhocRecentState.backend === value) return;
+    adhocRecentState.backend = value;
+    adhocSegToggle("#adhoc-recent-backend", "backend", value);
+    loadAdhocRecent(0);
+  })
+);
+$("#btn-adhoc-recent-clear").addEventListener("click", () => {
+  resetAdhocRecentFilters();
+  loadAdhocRecent(0);
+});
 
 /* ---------- 初始化 ---------- */
 function initAdhoc() {

@@ -2189,13 +2189,15 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
         response: Response,
         limit: int = Query(20, ge=1, le=100),
         offset: int = Query(0, ge=0),
+        q: str = Query("", description="搜索词（空白分词 AND；匹配提示词/run_id/日期/seed/模型/供应商…）"),
+        backend: str = Query("", description="按供应商筛（comfyui / openrouter / dreamina；空=全部）"),
     ) -> list[dict[str, Any]]:
-        """最近的 图片记录（读 manifest.json；不落 runs 表）。
+        """最近的 图片记录（读 manifest.json；不落 runs 表），支持搜索/供应商筛选。
 
-        列表本体保持裸数组（老调用方不受影响）；总数走 X-Total-Count 响应头，给「最近生成」翻页。
+        列表本体保持裸数组（老调用方不受影响）；总数走 X-Total-Count 响应头（过滤后），给「最近生成」翻页。
         """
-        response.headers["X-Total-Count"] = str(adhoc_service.count_recent())
-        return adhoc_service.list_recent(limit, offset)
+        response.headers["X-Total-Count"] = str(adhoc_service.count_recent(q=q, backend=backend))
+        return adhoc_service.list_recent(limit, offset, q=q, backend=backend)
 
     @app.get("/adhoc/{run_id}/image")
     def api_adhoc_image(run_id: str) -> FileResponse:

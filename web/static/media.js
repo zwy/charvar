@@ -361,37 +361,68 @@ const Media = {
   },
 
   /* 「从最近生成」选图：列图片页最近的出图记录（只列有图的），点卡片即选定。
+     带搜索框（与图片页「最近生成」同一个 /adhoc?q= 接口；供应商名也可搜）。
      onPick(rec) 收到 /adhoc 列表记录（含 run_id / prompt），由调用方决定装进首帧还是参考图。 */
   pickRecentImage(onPick, { title = "从最近生成选择" } = {}) {
     this.showPanelModal(title, (body, close) => {
-      body.innerHTML = `<span class="hint">加载中…</span>`;
-      api("/adhoc?limit=24")
-        .then((all) => {
-          const records = (all || []).filter((r) => r.has_image);
-          const grid = document.createElement("div");
-          grid.className = "image-grid ref-picker-grid";
-          if (!records.length) {
-            grid.innerHTML = `<span class="hint">还没有可用的图 —— 先在图片页出几张图</span>`;
-          }
-          for (const rec of records) {
-            const card = document.createElement("div");
-            card.className = "image-card";
-            card.innerHTML =
-              `<img src="/adhoc/${encodeURIComponent(rec.run_id)}/thumb" alt="" loading="lazy">` +
-              `<div class="image-meta"><span>${escapeHtml(rec.backend || "")}</span>` +
-              `<span>${escapeHtml((rec.created_at || "").slice(5, 16))}</span></div>`;
-            card.title = rec.prompt || rec.run_id;
-            card.addEventListener("click", () => {
-              close();
-              onPick(rec);
-            });
-            grid.appendChild(card);
-          }
-          body.replaceChildren(grid);
-        })
-        .catch((err) => {
-          body.innerHTML = `<span class="hint">加载失败：${escapeHtml(err.message)}</span>`;
-        });
+      const filter = document.createElement("div");
+      filter.className = "recent-filter";
+      const input = document.createElement("input");
+      input.type = "search";
+      input.placeholder = "搜索提示词 / run_id / 种子 / 模型 / 日期";
+      input.setAttribute("aria-label", "搜索最近生成");
+      filter.appendChild(input);
+      const grid = document.createElement("div");
+      grid.className = "image-grid ref-picker-grid";
+      body.replaceChildren(filter, grid);
+      let seq = 0;
+      let timer = null;
+      const load = (q) => {
+        const mine = ++seq;
+        const params = new URLSearchParams({ limit: "48" });
+        if (q) params.set("q", q);
+        grid.innerHTML = `<span class="hint">加载中…</span>`;
+        api(`/adhoc?${params.toString()}`)
+          .then((all) => {
+            if (mine !== seq) return;
+            const records = (all || []).filter((r) => r.has_image);
+            grid.innerHTML = "";
+            if (!records.length) {
+              grid.innerHTML = q
+                ? `<span class="hint">没有匹配的图片记录 —— 换个关键词</span>`
+                : `<span class="hint">还没有可用的图 —— 先在图片页出几张图</span>`;
+              return;
+            }
+            for (const rec of records) {
+              const card = document.createElement("div");
+              card.className = "image-card";
+              card.innerHTML =
+                `<img src="/adhoc/${encodeURIComponent(rec.run_id)}/thumb" alt="" loading="lazy">` +
+                `<div class="image-meta"><span>${escapeHtml(rec.backend || "")}</span>` +
+                `<span>${escapeHtml((rec.created_at || "").slice(5, 16))}</span></div>`;
+              card.title = rec.prompt || rec.run_id;
+              card.addEventListener("click", () => {
+                close();
+                onPick(rec);
+              });
+              grid.appendChild(card);
+            }
+          })
+          .catch((err) => {
+            if (mine !== seq) return;
+            grid.innerHTML = `<span class="hint">加载失败：${escapeHtml(err.message)}</span>`;
+          });
+      };
+      input.addEventListener("input", () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => load(input.value.trim()), 250);
+      });
+      input.addEventListener("keydown", (ev) => {
+        if (ev.key !== "Enter") return;
+        clearTimeout(timer);
+        load(input.value.trim());
+      });
+      load("");
     });
   },
 

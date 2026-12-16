@@ -618,6 +618,28 @@ td .caption { color: var(--muted); }
   overflow: hidden;
 }
 
+/* 「最近生成」筛选行（图片页 + 从最近生成选图弹层共用）：搜索框吃满剩余宽度，
+   供应商 segmented 与清除按钮靠左排；.card > * + * 负责它与上下块的间距 */
+.recent-filter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.recent-filter input[type="search"] {
+  flex: 1 1 260px;
+  min-width: 0;
+  font: inherit;
+  color: var(--text);
+  padding: 7px 9px;
+  min-height: var(--ctl-h);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ctl);
+  background: #fff;
+}
+.recent-filter input[type="search"]:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.recent-filter .segmented { flex: none; }
+.recent-filter .hint { margin-left: auto; }
+
 /* 「最近生成」分页条（图片/视频/语音三页共用）：上一页 / 页码 / 下一页。
    作为 .card 的直接子元素，间距走 .card > * + * 的规则，不手写 margin。 */
 .pager-row { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); }

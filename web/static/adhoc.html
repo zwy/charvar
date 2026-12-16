@@ -55,6 +55,12 @@
 <div class="adhoc-result-wrap"><img id="adhoc-result-image" alt="图片结果"></div>
 <pre id="adhoc-result-log" class="log"></pre></div>
 <div class="card"><div class="row-head"><h2>最近生成</h2><div class="actions"><button id="btn-adhoc-recent-refresh" class="btn-icon" data-icon="refresh" title="刷新" aria-label="刷新"></button></div></div>
+<div class="recent-filter">
+<input id="adhoc-recent-q" type="search" placeholder="搜索提示词 / run_id / 种子 / 模型 / 日期（空格分隔多个词）" aria-label="搜索最近生成">
+<div class="segmented seg-sm" id="adhoc-recent-backend" role="group" aria-label="按供应商筛选"><button type="button" class="seg active" data-backend="">全部</button><button type="button" class="seg" data-backend="comfyui">ComfyUI</button><button type="button" class="seg" data-backend="openrouter">OpenRouter</button><button type="button" class="seg" data-backend="dreamina">即梦</button></div>
+<button id="btn-adhoc-recent-clear" type="button" class="btn-sm" hidden>清除筛选</button>
+<span id="adhoc-recent-count" class="hint"></span>
+</div>
 <div id="adhoc-recent" class="image-grid"></div></div>
 </section>
 </main><script src="/static/core.js"></script><script src="/static/nav.js"></script><script src="/static/tables.js"></script><script src="/static/imagepanel.js"></script><script src="/static/media.js"></script><script src="/static/posegallery.js"></script><script src="/static/facegallery.js"></script><script src="/static/costumegallery.js"></script><script src="/static/genrefs.js"></script><script src="/static/adhocflow.js"></script><script src="/static/adhoc.js"></script></body></html>

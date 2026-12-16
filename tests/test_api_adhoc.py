@@ -421,3 +421,10 @@ def test_list_offset_and_total_header(client):
     resp3 = client.get("/adhoc?limit=2&offset=9")
     assert resp3.json() == []
     assert resp3.headers["x-total-count"] == "3"
+    # 搜索词 / 供应商筛选：列表与 X-Total-Count 同一过滤口径
+    resp_q = client.get("/adhoc", params={"q": "P2"})
+    assert [r["prompt"] for r in resp_q.json()] == ["p2"]
+    assert resp_q.headers["x-total-count"] == "1"
+    resp_b = client.get("/adhoc", params={"backend": "openrouter"})
+    assert resp_b.json() == []
+    assert resp_b.headers["x-total-count"] == "0"
