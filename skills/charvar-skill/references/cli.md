@@ -540,6 +540,35 @@ LLM 一次起草一个槽位的图片提示词：character_sheet / headshot / po
   `prompt front ... | charvar image comfyui --prompt-file - --ref <设定图.png> --out front.png`。
 - **即梦长度**：草稿常超 text2image 1592 / image2image 1992 字符，推即梦先压缩过线。
 
+## charvar subject sheet〈kp/raw → 四视图设定图提示词〉
+
+把一段带场景的成图提示词（x-post 的 `keypoints_prompt` / `raw_prompt` / `charvar extract`
+的卡片 JSON）改写成一张**主体角色设定图（四视图）**文生图提示词。**只出提示词，不出图**，
+不落 DB：默认 stdout 只输出提示词本身，编辑说明（补全/去掉/待确认/警告）写 stderr：
+
+```bash
+~/.local/bin/charvar subject sheet kp.txt
+~/.local/bin/charvar subject sheet card.json --json
+~/.local/bin/charvar subject sheet kp.txt --image orig.jpg --subject <id|yaml> --model <视觉模型>
+```
+
+| 参数 | 说明 |
+|---|---|
+| `<来源文件>` | `.txt`/`.md`/卡片 `.json`；缺省或 `-` 读 stdin（自动识别卡片 JSON） |
+| `--image` | 原图路径，可重复，≤4：只垫给多模态 LLM 读角色外观，不进最终提示词；当前模型不支持视觉时用 `--model` 换 |
+| `--views` | 视图数，目前只实现 `4`（左放大正面半身像 + 右正/侧/背三全身） |
+| `--lang` | `zh` / `en` / `any`（缺省，跟随原提示词语言） |
+| `--subject` | 可选：主体档案 YAML 路径或已入库 id（人设约束，补全与冲突时以档案为准） |
+| `--model` | LLM 模型覆盖（垫图需视觉模型） |
+| `--out` / `--json` | 写提示词到文件；`--json` 输出 `prompt/filled/removed/assumptions/warnings/views/language/image_used` |
+
+- LLM 编辑任务：保留身份/服装/画风事实；去掉场景/摆拍动作/手持道具/镜头构图/氛围光影/签名水印；
+  按已有设定协调补全半身提示词缺的下装袜鞋等（没把握的进 `assumptions`）；套四视图版式。
+- 确定性校验：去代码围栏与误加的 Negative Prompt 段；长度 60–4000 字符；成稿出现
+  `<imageN>` / 参考图 判不合格（纯文生图）。软告警：版式关键词缺失 / 偏长 / 语言不符。
+- 依赖 LLM 配置（同 `subject derive`，见「相关环境变量」的 `LLM_*` 行）；细则见仓库
+  `docs/角色设定图提示词.md`。
+
 ## charvar subject derive〈MD 模板 → 档案〉
 
 手里只有「角色全场景通用提示词模板」.md 时，用它派生主体档案 YAML

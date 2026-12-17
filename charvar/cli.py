@@ -704,6 +704,116 @@ def subject_prompt(
         typer.echo(results[0]["prompt"])
 
 
+@subject_app.command("sheet")
+def subject_sheet(
+    source_file: Optional[str] = typer.Argument(
+        None,
+        help="来源文件：kp/raw 提示词文本（.txt/.md）或 charvar extract 的卡片 JSON；缺省或 - 读 stdin",
+    ),
+    image: Optional[list[str]] = typer.Option(
+        None, "--image",
+        help="原图路径（可重复，≤4）：垫给多模态 LLM 读角色外观，不进最终提示词；当前模型不支持视觉时用 --model 指定视觉模型",
+    ),
+    views: int = typer.Option(
+        4, "--views", help="设定图视图数（目前只实现了 4 视图：左侧放大半身像 + 右侧正面/侧面/背面三个全身）",
+    ),
+    lang: str = typer.Option(
+        "any", "--lang", help="zh=强制中文 / en=强制英文 / any=跟随原提示词语言（缺省）",
+    ),
+    subject_ref: Optional[str] = typer.Option(
+        None, "--subject", help="主体档案（YAML 路径或已入库 id，可选）：人设约束，补全与冲突时以档案为准",
+    ),
+    model: Optional[str] = typer.Option(
+        None, "--model", help="LLM 模型覆盖（用 --image 而当前模型不支持视觉时换成视觉模型）",
+    ),
+    out: Optional[Path] = typer.Option(None, "--out", help="把提示词写入文件（缺省打印到 stdout）"),
+    json_out: bool = typer.Option(False, "--json", help="JSON 输出（prompt/filled/removed/assumptions/warnings）"),
+) -> None:
+    """kp/raw 提示词（+可选原图）→ 主体角色设定图（四视图）文生图提示词；只出提示词，不出图。
+
+    LLM 保留身份/服装/画风事实，去掉场景/摆拍动作/手持道具/镜头构图/氛围光影，
+    补全半身提示词缺的下装袜鞋等（与已有设定协调），套进四视图设定板版式。
+    默认 stdout 只输出提示词本身（可管道接 charvar image），编辑说明写 stderr。
+    """
+    from charvar import llm as llm_service
+    from charvar import settings_service
+    from charvar import sheet_prompt
+
+    images = list(image or [])
+    if views not in sheet_prompt.VIEW_LAYOUTS:
+        supported = "/".join(str(v) for v in sheet_prompt.VIEWS_SUPPORTED)
+        _die(f"--views {views} 暂不支持，目前只实现：{supported} 视图")
+    if lang not in sheet_prompt.LANGUAGE_CHOICES:
+        _die(f"--lang 只支持 {'/'.join(sheet_prompt.LANGUAGE_CHOICES)}，收到：{lang}")
+    if len(images) > sheet_prompt.MAX_IMAGES:
+        _die(f"--image 最多 {sheet_prompt.MAX_IMAGES} 张")
+
+    if source_file not in (None, "-"):
+        src_path = Path(source_file)
+        if not src_path.is_file():
+            _die(f"来源文件不存在：{src_path}")
+        try:
+            raw_text = src_path.read_text(encoding="utf-8")
+        except OSError as exc:
+            _die(f"无法读取来源文件 {src_path}：{exc}")
+    elif sys.stdin.isatty():
+        _die("要生成设定图提示词的来源提示词：传文件路径或从 stdin 喂入（charvar subject sheet <kp或卡片文件>）")
+    else:
+        raw_text = sys.stdin.read()
+    try:
+        source = sheet_prompt.parse_source(raw_text)
+    except ValueError as exc:
+        _die(str(exc))
+
+    data_urls: list[str] = []
+    for item in images:
+        img_path = Path(item)
+        if not img_path.is_file():
+            _die(f"原图不存在：{img_path}")
+        try:
+            data_urls.append(sheet_prompt.image_data_url(img_path))
+        except Exception as exc:  # noqa: BLE001 - 图片损坏要友好报错
+            _die(f"原图无法读取（{img_path}）：{exc}")
+
+    profile: Optional[SubjectProfile] = None
+    if subject_ref is not None:
+        profile = _resolve_subject(subject_ref)
+
+    with storage.connect() as conn:
+        config = settings_service.llm_overrides(conn)
+    try:
+        result = sheet_prompt.generate_sheet_prompt(
+            source=source,
+            views=views,
+            lang=lang,
+            image_data_urls=data_urls,
+            profile=profile,
+            model=model,
+            config=config,
+        )
+    except llm_service.LLMError as exc:
+        hint = (
+            "（--image 需要视觉模型：可用 --model 指定支持视觉的模型）" if data_urls else ""
+        )
+        _die(f"LLM 调用失败：{exc}{hint}")
+    except ValueError as exc:
+        _die(f"生成结果不合格：{exc}")
+
+    if json_out:
+        typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+        return
+
+    notes = sheet_prompt.format_notes(result)
+    if out is not None:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(result["prompt"] + "\n", encoding="utf-8")
+        typer.secho(f"已写入 → {out}", fg=typer.colors.GREEN, err=True)
+        typer.secho(notes, err=True)
+        return
+    typer.secho(notes, err=True)
+    typer.echo(result["prompt"])
+
+
 # ---------- presets ----------
 
 @presets_app.command("list")

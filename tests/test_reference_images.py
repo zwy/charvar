@@ -32,6 +32,22 @@ def test_prepare_downsamples_to_max_side(tmp_path):
         assert image.format == "JPEG"
 
 
+def test_prepare_accepts_custom_max_side_and_quality(tmp_path):
+    """LLM 视觉输入可传更小规格（1024/q85），复用同一套缩放与白底合成。"""
+    source = tmp_path / "big.png"
+    source.write_bytes(_png_bytes(3000, 2000))
+    target = reference_images.prepare_reference(
+        source, tmp_path / "llm.jpg", max_side=1024, quality=85
+    )
+    with Image.open(target) as image:
+        assert max(image.size) == 1024
+        assert image.format == "JPEG"
+    # 缺省规格不受影响
+    default_target = reference_images.prepare_reference(source, tmp_path / "out.jpg")
+    with Image.open(default_target) as image:
+        assert max(image.size) == reference_images.MAX_SIDE
+
+
 def test_prepare_keeps_small_images_as_is(tmp_path):
     """原图本来就小 → 不放大（放大只会劣化）。"""
     source = tmp_path / "small.png"

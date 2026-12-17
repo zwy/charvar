@@ -48,21 +48,30 @@ def flatten_on_white(image: Image.Image) -> Image.Image:
     return Image.alpha_composite(background, rgba).convert("RGB")
 
 
-def prepare_reference(source: Path, destination: Path) -> Path:
+def prepare_reference(
+    source: Path,
+    destination: Path,
+    *,
+    max_side: int = MAX_SIDE,
+    quality: int = JPEG_QUALITY,
+) -> Path:
     """把参考图压成统一规格并落盘，返回目标路径。
 
-    - 长边超过 ``MAX_SIDE`` 才缩放（原图小的保持原尺寸，避免放大劣化）
+    - 长边超过 ``max_side`` 才缩放（原图小的保持原尺寸，避免放大劣化）
     - 有透明通道 → 白底合成后转 JPEG
     - 无透明通道 → 直接转 JPEG
+
+    缺省规格是出图参考图（长边 1536 / q88）；LLM 视觉输入可传更小的
+    max_side/quality（如 1024 / 85），复用同一套缩放与白底合成逻辑。
     """
     destination.parent.mkdir(parents=True, exist_ok=True)
     with Image.open(source) as image:
         image.load()
         flat = flatten_on_white(image)
-        if max(flat.size) > MAX_SIDE:
-            flat.thumbnail((MAX_SIDE, MAX_SIDE), Image.Resampling.LANCZOS)
+        if max(flat.size) > max_side:
+            flat.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
         buffer = io.BytesIO()
-        flat.save(buffer, format="JPEG", quality=JPEG_QUALITY, optimize=True)
+        flat.save(buffer, format="JPEG", quality=quality, optimize=True)
     destination.write_bytes(buffer.getvalue())
     return destination
 

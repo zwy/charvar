@@ -1,8 +1,8 @@
 {
   "name": "charvar-skill",
-  "version": "1.16.0",
+  "version": "1.17.0",
   "updated": "2026-12-17",
-  "description": "按提示词实际出图/出视频/出动画的 Claude Code skill：ComfyUI、OpenRouter、即梦三条通路 + 视频放大（SeedVR2/FFmpeg）+ OpenRouter 语音（TTS）+ 音乐（Lyria 3）+ 动画 GIF（gpt-image-2.6）+ 主体档案 CLI + 提示词提取（帖子原文 → 结构化卡片 extract）+ 帖子结构化分类（classify）。",
+  "description": "按提示词实际出图/出视频/出动画的 Claude Code skill：ComfyUI、OpenRouter、即梦三条通路 + 视频放大（SeedVR2/FFmpeg）+ OpenRouter 语音（TTS）+ 音乐（Lyria 3）+ 动画 GIF（gpt-image-2.6）+ 主体档案 CLI + 提示词提取（帖子原文 → 结构化卡片 extract）+ 帖子结构化分类（classify）+ 角色设定图提示词（subject sheet）。",
   "entrypoint": "SKILL.md",
   "files": {
     "manifest.json": "版本、文件清单与检查结果记录。",
@@ -16,6 +16,11 @@
     "note": "本 skill 无自带脚本；由仓库级 tests/test_skills.py 校验 frontmatter、版本同步与文件清单。"
   },
   "history": [
+    {
+      "version": "1.17.0",
+      "updated": "2026-12-17",
+      "note": "新增角色设定图提示词生成 charvar subject sheet <来源文件>（kp/raw/extract 卡片 JSON → 四视图设定图文生图提示词，只出提示词不出图，不落 DB）：LLM 保留身份/服装/画风、去掉场景/摆拍动作/手持道具/镜头构图/氛围光影、按已有设定协调补全半身缺的下装鞋袜，套四视图版式（左放大正面半身像 + 右正/侧/背三全身）；--image 垫原图给多模态 LLM 读外观（不进成稿）、--subject 人设约束、--lang zh|en|any、--json 回报 filled/removed/assumptions/warnings；成稿出现 <imageN>/参考图判不合格，误加 Negative Prompt 段自动砍掉。细则 docs/角色设定图提示词.md。"
+    },
     {
       "version": "1.16.0",
       "updated": "2026-12-17",
