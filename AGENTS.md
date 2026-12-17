@@ -89,7 +89,7 @@ styling=锚脸+发型+服装（section 随条目存，锚定分句 `face`/`face_
 
 ## 仓库里的 skills（`skills/`）
 
-**开发或改 skill 前先读 `docs/skill 开发规范.md`** —— 包结构、frontmatter、渐进披露、版本三处同步、兄弟 skill 去重、测试分类（哪些机器查得到、哪些只能人工核）。规范里 ✅ 的部分由 `tests/test_skills.py` 自动校验（`python3 -m pytest -q` 会跑）。
+**开发或改 skill 前先读 `docs/skill 开发规范.md`**（✅ 项由 `tests/test_skills.py` 校验，`pytest -q` 会跑）。
 
 | skill | 干什么 | 不干什么 |
 |---|---|---|
@@ -107,8 +107,12 @@ styling=锚脸+发型+服装（section 随条目存，锚定分句 `face`/`face_
      （`ensurePluginStructure` 会清掉 app 没登记过的东西，所以必须同时写 manifest）。
 - 改名/合并后把旧名写进 `RETIRED_SKILL_NAMES`（新旧描述几乎相同会抢同一个请求）。
 - skill 里调 CLI 一律用绝对路径 `~/.local/bin/charvar` —— Desktop 聊天面的 shell 不保证把 `~/.local/bin` 加进 PATH。
-- `character-forge` 静态检查（`run_checks.py --record` 回写 manifest）已接 `tests/test_skills.py` 门禁，不用单独跑；改任一 skill 的**版本号**要 SKILL.md / README.md / manifest.json 三处同步，否则检查会失败。
+- `character-forge` 静态检查（`run_checks.py --record`）已接 `tests/test_skills.py` 门禁，不用单独跑；改 skill **版本号**要 SKILL.md / README.md / manifest.json 三处同步。
 - **character-forge 交付校验**：提示词代码块预设为 `text template`（不计入预算），填完必须改成 `text submit`；`prompt_budget.py` 校验提示词块**必须加 `--markdown`**（不加会把整份文档误判为失败）。
+
+## 帖子提取与分类（extract / classify）
+
+`charvar extract <帖原文>` 出提示词卡片；`charvar classify <payload.json|->` 出帖子结构化分类（x-post 用）；不落 DB，字段/枚举/校验见 `docs/帖子分类.md`。
 
 ## 预设页（生成工作流）
 

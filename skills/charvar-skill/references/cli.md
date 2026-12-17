@@ -319,6 +319,43 @@ SSE 流收完才返回，整曲可能要几分钟。流派/节奏/乐器/是否�
 - 原文里没有提示词（raw_prompt 为空 / keypoints 为空 / 标题为空）→ 报错退出（exit 1）。
 - LLM 默认链与其余环节同：设置页 > env（`LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL`）。
 
+## charvar classify〈帖子/提示词 → 结构化分类〉
+
+给一条帖子（原文 + 已提取的提示词 + 代码线索）出结构化分类 JSON。**不落 DB、不落 runs 表** ——
+stdout 打印，落库由调用方负责（当前调用方：hot-engine `x-post/tools/classify_post.py` → `post_analysis` 表）。
+
+| 参数 | 类型 | 说明 |
+|---|---|---|
+| `<payload_file>` | path | JSON 对象：`text` 帖原文（≤6000 字符）/ `raw_prompt`（≤8000）/ `keypoints_prompt`（≤5000）/ `hints` 代码预抽线索（任意对象）。缺省或 `-` 读 stdin。超长截断并追加「…（已截断）」 |
+
+输入为空 / 非 JSON / 非对象 / LLM 失败 → exit 1。
+
+输出（pretty JSON）：
+
+| 字段 | 取值 / 说明 |
+|---|---|
+| `post_type` | `prompt` / `showcase` / `chatter` / `promo` / `other` |
+| `prompt_count` | 独立提示词条数 0–20；非 `prompt` 帖恒 0，`prompt` 帖 ≥1 |
+| `prompts` | 仅 `prompt_count > 1` 时非空（每条的原文，≤20 条 × 20000 字符，去重） |
+| `model` | `gpt-image` / `grok` / `muse` / `nano-banana` / `gemini` / `midjourney` / `flux` / `sd` / `dreamina` / `kling` / `veo` / `sora` / `other` / `unknown` —— **只认正文明确提及**，没提 = `unknown` |
+| `model_evidence` | 模型依据的原文片段（≤300 字） |
+| `prompt_language` | `zh` / `en` / `ja` / `mixed` / `none`（非 `prompt` 帖恒 `none`） |
+| `subject` | `person_portrait` / `person_fashion` / `landscape` / `cityscape` / `architecture` / `interior_scene` / `character_sheet` / `still_life_product` / `food` / `illustration_character` / `fantasy_concept` / `abstract_other` |
+| `style` | `photoreal` / `film_photo` / `illustration` / `anime` / `3d_render` / `painterly` / `graphic_design` / `other` |
+| `layout` / `view_count` | `single` / `grid` / `character_sheet` / `before_after` / `collage`；`view_count` 是设定图视图数（≤12），非 `character_sheet` 恒 0 |
+| `has_person` / `person_count` | `person_count` ∈ `0` / `1` / `2+`，与 `has_person` 恒一致 |
+| `needs_reference` | 提示词必须配参考图才能用（图生图 / 换装 / 保持角色 / `<<<image_1>>>` 等） |
+| `ratio_orientation` | `vertical` / `horizontal` / `square` / `none` |
+| `facets` | 固定 10 键（主体/服装/场景/光影/构图/镜头/色彩/质感/风格/道具），每维 ≤6 个 ≤10 字短词，剔除模型名 |
+| `confidence` / `notes` | 0–1 把握度（NaN → 0）/ 一句依据或疑点（≤300 字） |
+
+- 输出已经 `validate_classify` 确定性清洗：枚举越界落兜底（`other`/`unknown`/`abstract_other`/`single`/`none`）、
+  字符串布尔（`"false"`）正确识别、`prompt_count` 与 `prompts` 对齐（声称多条却没给原文 → 降回 1）、
+  非 `prompt` 帖条数/语言归零、`person_count` 与 `has_person` 互推一致。
+- 别名归一：GPT / ChatGPT / DALL·E → `gpt-image`；Nano Banana → `nano-banana`；
+  Grok Imagine → `grok`；即梦 / Seedance → `dreamina`；可灵 → `kling`。
+- LLM 默认链同 extract（设置页 > env）。规则/字段/下游画幅推荐细则见仓库 `docs/帖子分类.md`。
+
 ## 产物落盘（生图）
 
 不给 `--out` 时：

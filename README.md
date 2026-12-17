@@ -178,7 +178,24 @@ charvar pose action|prompt|describe         # 姿势库动作描述（docs/姿�
 charvar costume prompt|import               # 服饰库（docs/服饰库.md）
 charvar face import|list                    # 人脸库（docs/人脸库.md）
 charvar overlay <run_id> --overlay <preset> # 贴字（docs/贴字与服饰预设.md）
+charvar extract <帖子原文.txt>               # 帖子原文 → 提示词卡片（title/tags/raw_prompt/keypoints_prompt）
+charvar classify <payload.json>             # 帖子/提示词 → 结构化分类（docs/帖子分类.md）
 ```
+
+## 帖子提取与分类（extract / classify）
+
+两条给 agent / 下游项目用的纯 LLM 通路，都**不落 DB、不落 runs 表**，stdout 直接打印 JSON，LLM 默认链同设置页 > env：
+
+- `charvar extract <帖子原文.txt>`：从混着闲聊 / hashtag 的帖子原文里提取可复用提示词，出卡片
+  （`title` / `tags` / `kind` / `raw_prompt` 原文 / `keypoints_prompt` 全中文结构化）；
+  原文无提示词报错退出。`--signature remove|replace|keep` 控制签名/落款处理（缺省 remove）。
+- `charvar classify <payload.json|->`：给「帖子原文 + 已提取提示词 + 代码线索」出分类标签
+  （`post_type` / `model`（只认正文明确提及）/ `subject` / `style` / `layout` / `needs_reference` /
+  `ratio_orientation` / 10 维 `facets` 等），输出经确定性清洗可直接落库；当前调用方是 hot-engine 的
+  `x-post/tools/classify_post.py`（写 `post_analysis` 表）。字段、校验与枚举同步规则见
+  [docs/帖子分类.md](docs/帖子分类.md)。
+
+两者都已写进 `skills/charvar-skill`（CLI 用法见 skill 的 `references/cli.md`）。
 
 ## 图片页（跨项目调用）
 

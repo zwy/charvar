@@ -1,7 +1,12 @@
 ---
 name: charvar-skill
-description: Generate images with the charvar project's ComfyUI, OpenRouter, or Dreamina backends. Use when the user asks "用 comfyui 生图", "用 openrouter 生图", "用即梦生图", "charvar 帮我出图", "generate an image with comfyui", or wants an image via the charvar CLI; also for short videos via OpenRouter or the Dreamina (即梦) CLI ("charvar 帮我出段视频", "用 openrouter 生视频", "用即梦生视频"), for upscaling a video's short side via SeedVR2 or FFmpeg ("帮我把这段视频放大"), for text-to-speech via OpenRouter ("charvar 帮我出语音"), for music via OpenRouter Lyria ("charvar 帮我出音乐", "generate music"), for animated GIFs via OpenRouter ("charvar 帮我出个 GIF", "生一张动图", "generate an animated gif"), for charvar subject-profile tasks such as "导入角色档案", "从模板生成主体档案" or using the charvar subject CLI, and for drafting the six subject-image slot prompts without an existing profile via "charvar subject prompt" ("起草主体图提示词", "帮我起草设定图提示词"); also for extracting a prompt card from a post text ("从帖子提取提示词卡片", "extract prompt card").
+description: Generate images with the charvar project's ComfyUI, OpenRouter, or Dreamina backends. Use when the user asks "用 comfyui 生图", "用 openrouter 生图", "用即梦生图", "charvar 帮我出图", "generate an image with comfyui", or wants an image via the charvar CLI; also for short videos via OpenRouter or the Dreamina (即梦) CLI ("charvar 帮我出段视频", "用 openrouter 生视频", "用即梦生视频"), for upscaling a video's short side via SeedVR2 or FFmpeg ("帮我把这段视频放大"), for text-to-speech via OpenRouter ("charvar 帮我出语音"), for music via OpenRouter Lyria ("charvar 帮我出音乐", "generate music"), for animated GIFs via OpenRouter ("charvar 帮我出个 GIF", "生一张动图", "generate an animated gif"), for charvar subject-profile tasks such as "导入角色档案", "从模板生成主体档案" or using the charvar subject CLI, and for drafting the six subject-image slot prompts without an existing profile via "charvar subject prompt" ("起草主体图提示词", "帮我起草设定图提示词"); also for extracting a prompt card from a post text ("从帖子提取提示词卡片", "extract prompt card") and post classification via `charvar classify` ("帖子分类").
 ---
+
+# charvar 生图
+
+版本：1.16.0  
+更新：2026-12-17
 
 # charvar 生图
 
@@ -241,6 +246,29 @@ stdout 打印卡片 JSON（pretty、中文），5 字段：
 
 不落 DB、不落 runs 表 —— 归档由调用方自己重定向。原文里没有提示词时命令报错退出。
 LLM 默认链与其余环节同（设置页 > env）。完整字段说明见 `references/cli.md`。
+
+## 帖子结构化分类（classify；帖子/提示词 → 分类标签）
+
+要给帖子打结构化标签（帖子性质 / 主体 / 风格 / 模型 / 布局 / 画幅 / 10 维 facets）时：
+
+```bash
+~/.local/bin/charvar classify payload.json
+# 或从 stdin：echo '{"text": "帖子原文", "raw_prompt": "…"}' | ~/.local/bin/charvar classify
+```
+
+payload 是 JSON 对象：`text` 帖原文（可省 `raw_prompt` / `keypoints_prompt` / `hints` 代码线索）。
+stdout 打印分类 JSON（pretty、中文）：
+
+- `post_type`（prompt/showcase/chatter/promo/other）、`prompt_count` + `prompts`（多提示词帖才非空）、
+  `prompt_language`；`model` + `model_evidence`（**只认正文明确提及**，没提 = unknown）；
+- `subject`（画什么）、`style`（怎么画）、`layout` + `view_count`、`has_person`/`person_count`、
+  `needs_reference`、`ratio_orientation`；
+- `facets`：10 个固定键（主体/服装/场景/光影/构图/镜头/色彩/质感/风格/道具）各 0–6 个短词；
+- `confidence` / `notes`。
+
+输出已过确定性清洗（枚举越界落兜底、人数与 has_person 一致、非 prompt 帖条数归 0 等），可直接落库。
+不落 DB —— 当前调用方是 hot-engine 的 `x-post/tools/classify_post.py`（写 `post_analysis` 表）。
+字段枚举、校验规则与下游画幅推荐见 `references/cli.md` 与仓库 `docs/帖子分类.md`。
 
 ## 主体档案：从模板导入（subject derive / add / verify）
 
