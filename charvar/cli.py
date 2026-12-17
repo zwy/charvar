@@ -976,6 +976,42 @@ def extract_cmd(
     typer.echo(json.dumps(card, ensure_ascii=False, indent=2))
 
 
+# ---------- classify（帖子/提示词结构化分类，x-post 用） ----------
+
+@app.command("classify")
+def classify_cmd(
+    payload_file: Optional[str] = typer.Argument(
+        None, help="JSON 文件（text/raw_prompt/keypoints_prompt/hints）；缺省或 - 读 stdin",
+    ),
+) -> None:
+    """帖子级结构化分类：post_type/model/subject/style/layout/needs_reference/facets…"""
+    from charvar import llm as llm_service
+    from charvar import post_classify
+    from charvar import settings_service
+
+    if payload_file not in (None, "-"):
+        raw_text = Path(payload_file).read_text(encoding="utf-8")
+    elif sys.stdin.isatty():
+        _die("要分类的输入：传 JSON 文件路径或从 stdin 喂入")
+    else:
+        raw_text = sys.stdin.read()
+    if not raw_text.strip():
+        _die("输入为空")
+    try:
+        payload = json.loads(raw_text)
+    except json.JSONDecodeError as exc:
+        _die(f"输入不是合法 JSON：{exc}")
+    if not isinstance(payload, dict):
+        _die("输入 JSON 必须是对象（text/raw_prompt/keypoints_prompt/hints）")
+    with storage.connect() as conn:
+        config = settings_service.llm_overrides(conn)
+    try:
+        result = post_classify.classify_post(payload=payload, config=config)
+    except llm_service.LLMError as exc:
+        _die(f"LLM 调用失败：{exc}")
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+
+
 # ---------- recipes（视频配方执行器） ----------
 
 @recipes_app.command("list")
