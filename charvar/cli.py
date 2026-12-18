@@ -715,7 +715,9 @@ def subject_sheet(
         help="原图路径（可重复，≤4）：垫给多模态 LLM 读角色外观，不进最终提示词；当前模型不支持视觉时用 --model 指定视觉模型",
     ),
     views: int = typer.Option(
-        4, "--views", help="设定图视图数（目前只实现了 4 视图：左侧放大半身像 + 右侧正面/侧面/背面三个全身）",
+        4, "--views",
+        help="设定图视图数：4=四视图（默认：左侧放大半身像 + 右侧正面/侧面/背面三个全身）/ "
+             "6=六视图（两行三列：上排三个全身 + 下排三个半身像；出图建议 --aspect 4:3）",
     ),
     lang: str = typer.Option(
         "any", "--lang", help="zh=强制中文 / en=强制英文 / any=跟随原提示词语言（缺省）",
@@ -729,10 +731,12 @@ def subject_sheet(
     out: Optional[Path] = typer.Option(None, "--out", help="把提示词写入文件（缺省打印到 stdout）"),
     json_out: bool = typer.Option(False, "--json", help="JSON 输出（prompt/filled/removed/assumptions/warnings）"),
 ) -> None:
-    """kp/raw 提示词（+可选原图）→ 主体角色设定图（四视图）文生图提示词；只出提示词，不出图。
+    """kp/raw 提示词（+可选原图）→ 主体角色设定图（四视图默认 / 六视图可选）文生图提示词；只出提示词，不出图。
 
     LLM 保留身份/服装/画风事实，去掉场景/摆拍动作/手持道具/镜头构图/氛围光影，
-    补全半身提示词缺的下装袜鞋等（与已有设定协调），套进四视图设定板版式。
+    补全半身提示词缺的下装袜鞋等（与已有设定协调），套进设定板版式：
+    四视图（左侧放大正面半身像 + 右侧正/侧/背三个全身）或六视图（两行三列：
+    上排三个全身 + 下排三个半身像，出图建议 --aspect 4:3）。
     默认 stdout 只输出提示词本身（可管道接 charvar image），编辑说明写 stderr。
     """
     from charvar import llm as llm_service

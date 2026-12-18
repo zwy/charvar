@@ -1,12 +1,12 @@
 ---
 name: charvar-skill
-description: Generate images/videos/audio with the charvar project's ComfyUI, OpenRouter, or Dreamina backends. Use when the user asks "用 comfyui 生图", "用 openrouter 生图", "用即梦生图", "charvar 帮我出图", "generate an image with comfyui" or wants media via the charvar CLI; short videos ("charvar 帮我出段视频", "用 openrouter 生视频", "用即梦生视频"), upscaling ("帮我把这段视频放大"), OpenRouter TTS ("charvar 帮我出语音"), Lyria music ("charvar 帮我出音乐", "generate music"), animated GIFs ("charvar 帮我出个 GIF", "生一张动图", "generate an animated gif"), subject-profile tasks ("导入角色档案", "从模板生成主体档案", charvar subject CLI), slot prompts without a profile via "charvar subject prompt" ("起草主体图提示词", "帮我起草设定图提示词"), extracting a prompt card from post text ("从帖子提取提示词卡片", "extract prompt card"), post classification via `charvar classify` ("帖子分类"), and four-view character sheet prompts from kp/raw prompts via `charvar subject sheet` ("生成角色设定图提示词", "四视图提示词").
+description: Generate images/videos/audio with the charvar project's ComfyUI, OpenRouter, or Dreamina backends. Use when the user asks "用 comfyui 生图", "用 openrouter 生图", "用即梦生图", "charvar 帮我出图", "generate an image with comfyui" or wants media via the charvar CLI; short videos ("charvar 帮我出段视频", "用 openrouter 生视频", "用即梦生视频"), upscaling ("帮我把这段视频放大"), OpenRouter TTS ("charvar 帮我出语音"), Lyria music ("charvar 帮我出音乐", "generate music"), animated GIFs ("charvar 帮我出个 GIF", "生一张动图", "generate an animated gif"), subject-profile tasks ("导入角色档案", "从模板生成主体档案", charvar subject CLI), slot prompts without a profile via "charvar subject prompt" ("起草主体图提示词", "帮我起草设定图提示词"), extracting a prompt card from post text ("从帖子提取提示词卡片", "extract prompt card"), post classification via `charvar classify` ("帖子分类"), and four/six-view character sheet prompts from kp/raw prompts via `charvar subject sheet` ("生成角色设定图提示词", "四视图提示词", "六视图提示词").
 ---
 
 # charvar 生图
 
-版本：1.17.0  
-更新：2026-12-17
+版本：1.18.0  
+更新：2026-12-18
 
 通过 charvar 项目的 CLI 出图。三条后端：**comfyui**（本机/局域网 ComfyUI）、
 **openrouter**（OpenRouter 在线生图）和 **dreamina**（即梦官方画布 CLI `dreamina-canvas`，消耗即梦积分）。
@@ -393,12 +393,14 @@ PY
 - LLM 配置与 `subject derive` 同链路（`LLM_API_KEY` 等，见排错表）。
 - `--out`：单槽=文件路径；`--all` 时要目录，落 `<kind>.txt`。完整参数见 `references/cli.md`。
 
-## 角色设定图提示词（subject sheet；kp/raw → 四视图提示词）
+## 角色设定图提示词（subject sheet；kp/raw → 四视图/六视图提示词）
 
 把一段带场景的成图提示词（x-post 的 `keypoints_prompt` / `raw_prompt` / `charvar extract`
-的卡片 JSON）改写成一张**主体角色设定图（四视图）**的文生图提示词：LLM 保留身份/服装/画风
-事实，去掉场景/摆拍动作/手持道具/镜头构图/氛围光影，按已有设定协调补全半身提示词缺的下装袜鞋，
-套进四视图版式（左侧放大正面半身像 + 右侧正/侧/背三个全身）。**只出提示词，不出图**，不落 DB：
+的卡片 JSON）改写成一张**主体角色设定图**的文生图提示词（默认四视图，`--views 6` 可选六视图）：
+LLM 保留身份/服装/画风事实，去掉场景/摆拍动作/手持道具/镜头构图/氛围光影，按已有设定协调补全
+半身提示词缺的下装袜鞋，套进版式——四视图：左侧放大正面半身像 + 右侧正/侧/背三个全身；
+六视图：两行三列（上排正/侧/背三个全身 + 下排正/侧/背三个半身像，纯白/浅灰背景与四视图一致，出图建议 `--aspect 4:3`）。
+**只出提示词，不出图**，不落 DB：
 
 ```bash
 ~/.local/bin/charvar subject sheet kp.txt                 # stdout 只有提示词，说明走 stderr
@@ -407,7 +409,7 @@ PY
 ```
 
 - `--image` 原图垫给多模态 LLM 读角色外观（不进最终提示词）；当前 LLM 不支持视觉时用 `--model` 换视觉模型。
-- `--views` 目前只实现 4；`--lang zh|en|any`；`--out` 写文件。完整参数见 `references/cli.md`。
+- `--views`：`4`（默认）/ `6`（六视图，画幅用 4:3；四视图用 16:9）；`--lang zh|en|any`；`--out` 写文件。完整参数见 `references/cli.md`。
 
 ## 注意
 
@@ -441,6 +443,7 @@ PY
 
 ## 版本记录
 
+1.18.0（2026-12-18）：`charvar subject sheet` 新增六视图版式 `--views 6`（默认仍 4）：参照示例图 2 行 × 3 列共 6 格、纯白或浅灰无缝背景（与四视图一致）——上排正面/侧面/背面三个全身像 + 下排正面/侧面/背面三个半身像（半身像裁到腰部、下装不入画、正面半身像正对镜头直视眼睛）；成稿禁用「六视图/六个视图」措辞（改写为「两行三列共 6 个描绘」），版式前置+收束、软告警同 4 视图；六视图出图建议 `--aspect 4:3`（示例图 2000×1481）。
 1.17.0（2026-12-17）：**新增角色设定图提示词生成** `charvar subject sheet <来源文件>`（kp/raw/卡片 JSON → 四视图设定图文生图提示词，只出提示词不出图，不落 DB）：LLM 保留身份/服装/画风、去掉场景动作手持道具镜头光影、协调补全半身缺的下装鞋袜，套四视图版式（左放大正面半身像+右正/侧/背三全身）；`--image` 垫原图给视觉 LLM 读外观（不进成稿）、`--subject` 人设约束、`--lang zh|en|any`、`--json` 回报 filled/removed/assumptions/warnings；成稿出现 `<imageN>`/参考图判不合格，误加 Negative Prompt 段自动砍掉。
 - **1.13.0**（2026-12-10）**新增动画 GIF 通路（OpenRouter gpt-image-2.6 原生动画）**：`charvar gif openrouter`（提示词 → 动画 gif，`POST /images` 带 `output_format: "gif"`，同步一步到终态）与 `charvar gif models`。默认模型 `openai/gpt-image-2.6-flare`（快档；sunburst 细节更多，`OP_GIF_MODEL` 可换），模型清单由目录 `output_format` 含 gif 机读过滤。要点：`--frames 2-64` / `--frame-ms 20-2000` 缺省不发（provider 默认 ~9 帧 ~200ms）；帧画在一张 sprite sheet 上（固定像素预算），画幅只发枚举比例不发像素 size；`--ref` ≤4 张 i2i 动画化（参考图只当图发）；目录未声明 seed，`--seed` 现阶段不透传；产物落 `data/generated/adhoc_gif/`（original GIF + 首帧静态 WebP 缩略图 + manifest 记实收费用与实际帧数），不落 runs 表；网页顶栏新增「GIF」页签 + 设置页「OpenRouter GIF」组同一条通路。
 - **1.12.0**（2026-11-23）**新增音乐生成通路（OpenRouter Lyria 3）**：`charvar music openrouter`（提示词 → mp3，chat/completions 流式音频：`stream: true` 必开，SSE 分片 `delta.audio.data` 拼接；同步一步到终态，整曲可能要几分钟）与 `charvar music models`。默认模型 `google/lyria-3-clip-preview`（$0.04/条，30 秒；pro 整曲 $0.08，`OP_MUSIC_MODEL` 可换）。要点：seed 显式给且目录声明才透传（不引入随机源）；产物按魔数嗅探（实测完整 MP3，裸流第一期不支持）；实收费用回写（流末 usage.cost）+ 目录 description 一口价预估两层分开记；网页顶栏新增「音乐」页签同一条通路。

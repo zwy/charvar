@@ -180,6 +180,7 @@ charvar face import|list                    # 人脸库（docs/人脸库.md）
 charvar overlay <run_id> --overlay <preset> # 贴字（docs/贴字与服饰预设.md）
 charvar extract <帖子原文.txt>               # 帖子原文 → 提示词卡片（title/tags/raw_prompt/keypoints_prompt）
 charvar classify <payload.json>             # 帖子/提示词 → 结构化分类（docs/帖子分类.md）
+charvar subject sheet <kp/raw/卡片.json>     # kp/raw → 主体设定图提示词（四/六视图，docs/角色设定图提示词.md）
 ```
 
 ## 帖子提取与分类（extract / classify）
@@ -196,6 +197,27 @@ charvar classify <payload.json>             # 帖子/提示词 → 结构化分�
   [docs/帖子分类.md](docs/帖子分类.md)。
 
 两者都已写进 `skills/charvar-skill`（CLI 用法见 skill 的 `references/cli.md`）。
+
+
+## 角色设定图提示词（subject sheet）
+
+给 agent / 下游项目用的纯 LLM 通路，**只出提示词、不出图**，不落 DB、不落 runs 表：把一段带场景的
+成图提示词（x-post 的 `keypoints_prompt` / `raw_prompt` 或 `charvar extract` 的卡片 JSON）改写成一张
+**主体角色设定图**文生图提示词——默认**四视图**（左侧放大正面半身像 + 右侧正面/侧面/背面三个全身），
+`--views 6` 可选**六视图**（两行三列：上排正面/侧面/背面三个全身 + 下排正面/侧面/背面三个半身像，
+纯白/浅灰无缝背景）。
+
+```bash
+charvar subject sheet kp.txt                           # stdout 只输出提示词，编辑说明写 stderr
+charvar subject sheet card.json --views 6 --json       # prompt/filled/removed/assumptions/warnings
+charvar subject sheet kp.txt --image orig.jpg          # 原图垫给多模态 LLM 当视觉事实（不进成稿）
+```
+
+- LLM 保留身份/服装/画风事实，去掉场景/摆拍动作/手持道具/镜头构图/氛围光影，按已有设定协调补全
+  半身提示词缺的下装鞋袜（没把握的进 `assumptions`）；`--subject` 可挂主体档案作人设约束。
+- 出图建议画幅：四视图 `--aspect 16:9`、六视图 `--aspect 4:3`（三列两行每格近方形）。
+- 版式规则、软告警与实测经验见 [docs/角色设定图提示词.md](docs/角色设定图提示词.md)；
+  CLI 用法同步在 `skills/charvar-skill`。
 
 ## 图片页（跨项目调用）
 

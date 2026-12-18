@@ -1,8 +1,8 @@
 {
   "name": "charvar-skill",
-  "version": "1.17.0",
-  "updated": "2026-12-17",
-  "description": "按提示词实际出图/出视频/出动画的 Claude Code skill：ComfyUI、OpenRouter、即梦三条通路 + 视频放大（SeedVR2/FFmpeg）+ OpenRouter 语音（TTS）+ 音乐（Lyria 3）+ 动画 GIF（gpt-image-2.6）+ 主体档案 CLI + 提示词提取（帖子原文 → 结构化卡片 extract）+ 帖子结构化分类（classify）+ 角色设定图提示词（subject sheet）。",
+  "version": "1.18.0",
+  "updated": "2026-12-18",
+  "description": "按提示词实际出图/出视频/出动画的 Claude Code skill：ComfyUI、OpenRouter、即梦三条通路 + 视频放大（SeedVR2/FFmpeg）+ OpenRouter 语音（TTS）+ 音乐（Lyria 3）+ 动画 GIF（gpt-image-2.6）+ 主体档案 CLI + 提示词提取（帖子原文 → 结构化卡片 extract）+ 帖子结构化分类（classify）+ 角色设定图提示词（subject sheet 四/六视图）。",
   "entrypoint": "SKILL.md",
   "files": {
     "manifest.json": "版本、文件清单与检查结果记录。",
@@ -16,6 +16,11 @@
     "note": "本 skill 无自带脚本；由仓库级 tests/test_skills.py 校验 frontmatter、版本同步与文件清单。"
   },
   "history": [
+    {
+      "version": "1.18.0",
+      "updated": "2026-12-18",
+      "note": "charvar subject sheet 新增六视图版式 --views 6（默认仍 4）：参照示例图 2 行 × 3 列共 6 格、纯白或浅灰无缝背景（与四视图一致）——上排正面/侧面/背面三个全身像 + 下排正面/侧面/背面三个半身像（半身像裁到腰部、下装不入画、正面半身像正对镜头直视眼睛）；成稿禁用「六视图/六个视图」措辞（改写为「两行三列共 6 个描绘」），版式前置+收束、软告警同 4 视图；六视图出图建议 --aspect 4:3（示例图 2000×1481）。"
+    },
     {
       "version": "1.17.0",
       "updated": "2026-12-17",

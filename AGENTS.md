@@ -178,20 +178,20 @@ styling=锚脸+发型+服装（section 随条目存，锚定分句 `face`/`face_
   - 即梦不暴露 seed：请求值只记 manifest，**绝不发送**。提示词上限按模型（2000/5000/1024，`validate_prompt` 提交前拦）；分辨率档大小写按模型目录字面值透传，别归一。
   - 目录真源 `dreamina-canvas model list`；CLI 升级后同步 `dreamina_canvas.py` 两张静态表 + `tables.js`（细见 docs/即梦视频.md）。
 - 档案图片有三条生图通路：ComfyUI（`subject_images.generate_subject_image`）、OpenRouter（`generate_subject_image_openrouter`）与即梦（`generate_subject_image_dreamina`）。三者同语义：两步流程（character_sheet 先出，其余 4 种以它为参考图）、同槽位状态机、同落盘位置（`data/subjects/{id}/{kind}.{ext}`）。产出哪个后端记在 `subject_images.provider` 列（`comfyui` / `openrouter` / `dreamina` / 空=上传）。
-- `web/static/style.css` 里 `label { display: flex }` 会盖掉浏览器默认的 `[hidden] { display: none }`，所以有 `[hidden] { display: none !important }` 这条兜底。新增按条件显隐的控件时，`<select>` 自身带 `hidden` 的话，JS 要同时清掉 select 和它外层 label 上的 `hidden`（`applyOpenRouterCapabilities` 就是这么做的）。
+- `web/static/style.css` 里 `label { display: flex }` 会盖掉浏览器默认的 `[hidden] { display: none }`，所以有 `[hidden] { display: none !important }` 这条兜底。新增按条件显隐的控件时，`<select>` 自身带 `hidden` 的话，JS 要同时清掉 select 和外层 label 的 `hidden`（`applyOpenRouterCapabilities` 同款）。
 - `.env`（COMFYUI_HOST/PORT 等）不进 git；改 .env 后要重启 web 服务。
-- 主体档案锁定项中英文皆可：`style_lock`/`identity_lock`/`outfit_lock` 每条拼成一句 `Maintain ...` 进提示词——classic **原样进**（中文进图，Qwen/OpenRouter 双语系没问题）；LLM 模式只作 LLM 输入、由 LLM 译成英文。要纯英文后端（SD 老模型）建议仍写英文。导入/校验工具不得把非 ASCII 锁定项当错误。
+- 主体档案锁定项中英文皆可：`style_lock`/`identity_lock`/`outfit_lock` 每条拼成一句 `Maintain ...` 进提示词——classic **原样进**（中文进图，Qwen/OpenRouter 双语系没问题）；LLM 模式只作 LLM 输入、由 LLM 译成英文。要纯英文后端（SD 老模型）仍写英文。导入/校验工具不得把非 ASCII 锁定项当错误。
 - **`body_lock`（主体档案可选字段）**：体形锚，专门给换装场景用。LLM 改写有参考图时逐条编成 `keep the figure exactly as shown in <imageN>: …` 分句追加进【参考图分工锚定块】（继承「逐字采用、全批相同」硬规则）；`identity_lock` 保持权威不动，classic 模式不用这个字段。建议写英文短句、1–2 条为宜（软上限 400 字符 ×2 条，写长了稀释动作段）。实测缺失时遮盖性服装会让整批胸部缩水（换装批的「身材没控制住」大多是这个）。Web 主体表单有「体型锁定」文本域；derive 有体形锚点时自动压缩成英文断言句入档（引用核对豁免等细则见 `docs/主体档案.md`），`subject export` 自动带出。
 - 主体档案的 Markdown 模板上限 24,000 字符（`charvar.llm_prompts._TEMPLATE_MAX_CHARS`），超出尾部被静默截掉；交付文档按 ≤ 10,000 字符写（见「预设存储」）。
-- **LLM 改写的输出语言**（`GenerateRequest.llm_language`，网页「生成参数 → LLM 优化 → 提示词语言」）：`zh`=强制中文 / `en`=强制英文 / `any`=**不做强制性限制（缺省）**。措辞差异集中在 `charvar/llm_prompts.py` 的 `_LANG_PHRASES`（锚定句/视角规范/全身句/framing_guard/背景光照）。**`en` 分支的系统提示词是冻结文本，不得改写**——改 `_LANG_PHRASES["en"]` 或 `_prompt_string_rule` 时要用旧文件做字节级对比（有快照回归测试；快照锁的是**无服饰组合**那一版，服饰组合另有分支）。
+- **LLM 改写的输出语言**（`GenerateRequest.llm_language`，网页「生成参数 → LLM 优化 → 提示词语言」）：`zh`=强制中文 / `en`=强制英文 / `any`=**不做强制性限制（缺省）**。措辞差异集中在 `charvar/llm_prompts.py` 的 `_LANG_PHRASES`（锚定句/视角规范/全身句/framing_guard/背景光照）。**`en` 分支的系统提示词是冻结文本，不得改写**——改 `_LANG_PHRASES["en"]` 或 `_prompt_string_rule` 时要用旧文件做字节级对比（快照回归测试锁**无服饰组合**版，服饰组合另有分支）。
   - 改写管线注入的材料**全是英文**（视角规范句、背景/光照池、参考图锚定句），所以 `zh` 不是"禁止英文"而是"把这些英文材料译写成中文再采用"；`any` 不写语言规定，多数仍出英文（跟随注入材料）。
   - **即梦字数**：英文改写实测 1656–2538 字符，超即梦多数模型 2000 上限（5.x 是 5000）；中文改写实测 527–636 稳过。推即梦时选 `zh`。
   - **带字表情包预设强制英文**（`text_policy=required_label`）：中文文案由程序按 display_text 原文追加，LLM 段出中文会被 sticker 禁字规则判为不合格（补调也救不回来）。此时选「中文」会被忽略并在 run 的 `warnings` 声明——`api.py` 的 warnings 是**合并**不是覆盖。
 - 图片页（`charvar/adhoc.py`）的红线：参考图槽位名从 mapping 读（`image`/`image2`/…），不许写死节点 id；ComfyUI 上传的 remote_name 必须带唯一前缀（`upload_image` 发 `overwrite: true`，同名会互相覆盖 → 队列里的旧 prompt 取到新图）；`--out` 指定的文件后缀与内容必须一致（不一致时转格式，别让后缀骗人）；adhoc 不读 `settings.image_sizes`（那是主体档案槽位的尺寸）；不引入随机源（seed 由调用方显式给）。
 - 图片页的 run_id 直接拼进文件路径（`/adhoc/{run_id}/image` 直接 serve 磁盘文件）：`charvar.adhoc.run_dir()` 用自己的正则校验（`^adhoc_[A-Za-z0-9_.-]+$` 且不含 `..`），比 `assets.safe_run_id` 严 —— 后者放行 `..`。**别退回用 safe_run_id**。
 - 上传的参考图按**实际图片格式**判后缀（用 PIL 读，不信文件名），落 `data/generated/adhoc/_refs/`；出图成功后自动清掉，失败时保留以便重试。
-- **2K 必须用 Qwen-Image-2.1 官方像素表**（`charvar/exporters/comfyui.py` 的 `_QWEN_2K_SIZES`：1:1=2048×2048、4:3=2400×1792、3:4=1792×2400、3:2=2528×1696、2:3=1696×2528、16:9=2752×1536、9:16=1536×2752）。模型原生是**恒定 ~4.2MP 的 2K**（按面积定义，不是长边）——按长边归一算出的 2K 只有原生面积的 56%（16:9 才 2048×1152），模型被迫上采样 → 图糊。**别退回长边归一**。前端 `web/static/gen.js` 的 `QWEN_2K_SIZES` 是同一张表，改一处要同步另一处，否则预览像素和实际不符。
-- **档位只有 `1k` / `2k`，没有 4K 档**。官方明说远超 2K 训练尺寸会丢提示词遵循度；实测 4096×4096 耗时 75s（2K 只要 10s）且细节崩坏。`settings_service.ImageSize` 有 validator 把存量设置里的 "4k" 降级到 "1k"（别删 —— 存量 DB 里可能还有）。
+- **2K 必须用 Qwen-Image-2.1 官方像素表**（`charvar/exporters/comfyui.py` 的 `_QWEN_2K_SIZES`：1:1=2048×2048、4:3=2400×1792、3:4=1792×2400、3:2=2528×1696、2:3=1696×2528、16:9=2752×1536、9:16=1536×2752）。模型原生是**恒定 ~4.2MP 的 2K**（按面积定义，不是长边）——按长边归一算出的 2K 只有原生面积的 56%（16:9 才 2048×1152），模型被迫上采样 → 图糊。**别退回长边归一**。前端 `web/static/gen.js` 的 `QWEN_2K_SIZES` 同表，改一处同步另一处，否则预览与实际不符。
+- **档位只有 `1k` / `2k`，没有 4K 档**。官方明说远超 2K 训练尺寸会丢提示词遵循度；实测 4096×4096 耗时 75s（2K 只要 10s）且细节崩坏。`settings_service.ImageSize` 有 validator 把存量的 "4k" 降级到 "1k"（别删，存量 DB 可能有）。
 - 2K 官方表**只给 ComfyUI 通路**（跑的是 Qwen-Image-2.1）。OpenRouter 通路（muse/grok/gpt-image）传 `use_model_native=False` 走通用长边归一 —— 那边的模型不认 Qwen 的尺寸表。
 
 ## 导入主体档案（外部 Markdown → 系统）
@@ -203,7 +203,7 @@ styling=锚脸+发型+服装（section 随条目存，锚定分句 `face`/`face_
 3. 模板也可单独维护：`PUT /subjects/<id>/template`，或网页「主体档案 → 从 .md 文件载入」。
 4. 锁定项与模板全文逐字保留原文，不做改写或摘要。
 5. 导入后跑 `python3 -m pytest -q`，并用 `/subjects/<id>/images/<kind>/suggest-prompt` 验一次 LLM 起草能跑通。
-6. 交付包的槽位图用 `python3 -m charvar.cli subject image import <目录> --subject <id>` 装进运行时：落盘 + WebP 缩略图 + 建 `subject_images` 行（也可 `subject add` 时加 `--images <目录>` 一次做完）。**手动把 PNG 拷进 `data/subjects/<id>/` 不会建槽位行**（网页仍显示空槽）；缩略图缺失读取时自动补，槽位行只能由导入命令或网页上传产生。
+6. 交付包的槽位图用 `python3 -m charvar.cli subject image import <目录> --subject <id>` 装进运行时：落盘 + WebP 缩略图 + 建 `subject_images` 行（也可 `subject add` 时加 `--images <目录>` 一次做完）。**手动把 PNG 拷进 `data/subjects/<id>/` 不会建槽位行**（网页仍显示空槽）；缩略图读取时自动补，槽位行只能由导入命令或网页上传产生。
 
 **只有模板 .md、还没写档案时**：`charvar subject derive <template.md> --id <slug>` 从模板派生候选
 （LLM 抽取 → 引用核对（zh 模式锁定项必须回指模板原文，防编造）→ 独立审计；默认只写 yaml 不入库，`--apply` 才入库，多版本模板必须 `--version <关键词>`）。
@@ -215,6 +215,8 @@ DB → 仓库对偶：`charvar subject export <id>` 快照成 `presets/subjects/
 六张槽位图（设定板／front／headshot／portrait／side／behind）的出图顺序、体形锚写法、
 「用 `charvar subject prompt` 起草但不当最终稿」等实测规则见 `docs/槽位图出图.md`。
 
+kp/raw → 设定图提示词：`charvar subject sheet`，见 `docs/角色设定图提示词.md`。
+
 ## 服饰预设与贴字
 
 字段与完整规则见 `docs/贴字与服饰预设.md`。
@@ -222,7 +224,7 @@ DB → 仓库对偶：`charvar subject export <id>` 快照成 `presets/subjects/
 两者都是出图后的组合能力，服务于「视频配方」的合成流水线（出图批 → 贴字 → 本地合成 reel）。
 
 - **服饰家族** = 服饰库 DB（`costume_items` studio 条目 + `costume_prompts` 文本层；`text` 文本层优先，**语言不限**不译写）+ 中文 `label` + 可选 `caption_tags`/`subject_policy`。独立家族，**不进主预设下拉**；yaml 预设退役，镜像 `presets/costumes/`（`costume export/import-studio`）。
-- **服饰段排在提示词最前面**（换装图里服饰是主角）：classic 由 `composer` 拼装时拆出来放第一句，LLM 由系统规则要求写成第一句（在参考图锚定句之前）。**这跟 `outfit_order` 无关**——那控制组合顺序（变体 id `{outfit_id}__{pose_id}`），不是 prompt 内各段的位置。
+- **服饰段排在提示词最前面**（换装图里服饰是主角）：classic 由 `composer` 拼装时拆出来放第一句，LLM 由系统规则要求写成第一句（在参考图锚定句之前）。**这跟 `outfit_order` 无关**——它管组合顺序（变体 id `{outfit_id}__{pose_id}`），不是 prompt 内各段的位置。
 - **服饰段要短**：≤200 字符（稀释红线）。服饰段已改到最前，更别把动作段挤没。
 - **换装要解掉主体的旧衣物锁**：条目可声明 `subject_policy`（`clothing: replace` 摘掉主体旧衣物；`accessories: remove` 摘掉鞋袜与配件）。摘的是**临时主体副本**（`charvar/subject_policy.py`），档案不动；identity_lock 只摘配件**子句**，脸/发型发色/体态保留。LLM 模式档案块整批共享 → 批内策略不一致时按并集摘并在 warnings 声明。
 - **LLM 模式（mode=llm）下的服装是另一条通路，别退回合并文本的写法**：实测 LLM 会把服饰段当成「参考图自带服装」整段丢弃。三件事必须同时做，缺一件就复发——①动作段与服饰段分列（`action_text`/`outfit_text`）；②锚定句换服装版（`REFERENCE_ROLE_CLAUSES_OUTFIT`：参考图只提供身份/体型/画风，**不再**说「copy the complete outfit from <image1>」）；③丢了由程序按原文兜底补写到**最前面**（`outfit_covered` + `insert_outfit_sentence`）+ run 的 `warnings` 声明。细节见 `docs/贴字与服饰预设.md`。

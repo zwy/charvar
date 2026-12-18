@@ -299,6 +299,67 @@ def test_generate_sheet_prompt_marks_image_used_and_reports():
 
 # ---------- CLI ----------
 
+_GOOD_PROMPT_6 = (
+    "一位 25 岁东亚女性，黑色长直发，精致五官，自然妆容，身穿米白色针织开衫与同色系缎面短裙，"
+    "搭配肤色丝袜与黑色高跟鞋。横版角色设定图（宽高比约 4:3），按 2 行 × 3 列排成 6 格，"
+    "两行三列共 6 个角色描绘：上排 3 个全身像依次为正面、侧面、背面，从头顶到鞋底完整入镜；"
+    "下排 3 个半身像依次为正面半身像（头与身体正面朝向镜头、平视、双眼直视镜头、表情自然放松，"
+    "从头顶画到腰部，下装与腿不入画）、侧面半身像、背面半身像。"
+    "6 个描绘同一身份、同一服装，统一纯白无缝背景、均匀柔和平光，双臂自然垂下，"
+    "画面中不出现文字、水印或其他人物。"
+)
+
+
+def test_views_supported_are_four_and_six():
+    assert sheet_prompt.VIEWS_SUPPORTED == (4, 6)
+    assert set(sheet_prompt.VIEW_LAYOUTS) == {4, 6}
+    assert set(sheet_prompt.VIEW_META) == {4, 6}
+
+
+def test_six_view_layout_and_brief():
+    layout = sheet_prompt.VIEW_LAYOUTS[6]
+    for phrase in ("2 行 × 3 列", "6 格", "上排 3 格为全身像", "下排 3 格为半身像",
+                   "正面半身像", "双眼直视镜头", "表情自然放松", "4:3", "纯白或浅灰无缝背景",
+                   "6 个描绘"):
+        assert phrase in layout
+    text = sheet_prompt.build_messages({"text": "x"}, views=6)[0]["content"][0]["text"]
+    for phrase in ("两行三列", "6 个角色描绘", "下排正面半身像", "不要写「六视图」", "4:3"):
+        assert phrase in text
+    assert "画面共 4 个角色描绘" not in text
+    # 默认仍是四视图
+    default_text = sheet_prompt.build_messages({"text": "x"})[0]["content"][0]["text"]
+    assert "画面共 4 个角色描绘" in default_text and "两行三列" not in default_text
+
+
+def test_validate_result_six_views_warnings():
+    data = sheet_prompt.validate_result(
+        {"prompt": _GOOD_PROMPT_6, "filled": [], "removed": [], "assumptions": []}, views=6
+    )
+    assert data["warnings"] == []
+    # 写「六视图」措辞 → 告警
+    warn6 = sheet_prompt.quality_warnings(_GOOD_PROMPT_6 + " 六视图设定。", views=6)
+    assert any("六视图" in w for w in warn6)
+    # 缺网格/数量描述 → 告警
+    no_grid = sheet_prompt.quality_warnings(
+        "一位女性，正面半身像，正面、侧面、背面全身，" + "细节丰富，" * 12, views=6
+    )
+    assert any("两行三列" in w for w in no_grid)
+
+
+def test_cli_views_six(_sheet_env, monkeypatch, tmp_path):
+    captured = _fake_chat_json(monkeypatch, result={
+        "prompt": _GOOD_PROMPT_6,
+        "filled": [{"part": "鞋袜", "detail": "白鞋", "basis": "协调"}],
+        "removed": [{"item": "手机", "reason": "道具"}],
+        "assumptions": [],
+    })
+    result = runner.invoke(cli.app, ["subject", "sheet", "-", "--views", "6", "--json"], input="一位美女\n")
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert data["views"] == 6 and data["prompt"] == _GOOD_PROMPT_6 and data["warnings"] == []
+    assert "两行三列" in captured["messages"][0]["content"][0]["text"]
+
+
 def test_cli_stdin_prints_prompt_only(_sheet_env, monkeypatch):
     _fake_chat_json(monkeypatch)
     result = runner.invoke(cli.app, ["subject", "sheet", "-"], input="一位美女，拿着手机\n")
