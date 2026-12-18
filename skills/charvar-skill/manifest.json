@@ -19,7 +19,7 @@
     {
       "version": "1.19.0",
       "updated": "2026-12-18",
-      "note": "新增图片放大通路（与视频放大同一条 adhoc 通路）：charvar upscale comfyui|ffmpeg <图片> 自动识别图片，目标档位 2k/4k（长边 2048/4096，内置 9 种画幅像素表，按目标长边/源长边算 multiplier 注入 ResizeImageMaskNode）；SeedVR2 换用 7B 图片 workflow（新 mapping：image/multiplier/seed/filename_prefix），seed 缺省随机 15 位大种子（--seed 可复现）；另加 FFmpeg 图片放大（lanczos → PNG 保留 alpha）；源长边已达标原样返回；网页「放大」页签新增视频/图片切换 + 图片最近生成/缩略图/下载，设置页「放大页默认」可配图片档位与 workflow。细则 docs/图片放大.md。"
+      "note": "新增图片放大通路（与视频放大同一条 adhoc 通路）：charvar upscale comfyui|ffmpeg <图片> 自动识别图片，目标档位 2k/4k 按面积定义（2K ≈ 4MP / 4K ≈ 8MP，16:9 落 2728×1536 / 3864×2176；内置 9 种画幅像素表，按目标长边/源长边算 multiplier 注入 ResizeImageMaskNode）；SeedVR2 换用 7B 图片 workflow（新 mapping：image/multiplier/seed/filename_prefix），seed 缺省随机 15 位大种子（--seed 可复现）；另加 FFmpeg 图片放大（lanczos → PNG 保留 alpha）；源长边已达标原样返回；网页「放大」页签新增视频/图片切换 + 图片最近生成/缩略图/下载，设置页「放大页默认」可配图片档位与 workflow。细则 docs/图片放大.md。"
     },
     {
       "version": "1.18.0",

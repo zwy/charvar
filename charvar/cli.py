@@ -1718,7 +1718,7 @@ def _upscale_req(
 def upscale_comfyui(
     input_path: str = typer.Argument(..., help="输入视频或图片路径（媒体按魔数自动判别）"),
     target: Optional[str] = typer.Option(
-        None, "--target", help="目标档位：视频 720p/1080p/4k（短边）；图片 2k/4k（长边）。缺省按媒体走设置页默认"
+        None, "--target", help="目标档位：视频 720p/1080p/4k（短边）；图片 2k/4k（约 4MP/8MP 面积）。缺省按媒体走设置页默认"
     ),
     workflow: Optional[str] = typer.Option(
         None, "--workflow", help="SeedVR2 放大 workflow 名（data/workflows/ 里的名称；默认按媒体走设置页/兜底）"
@@ -1746,7 +1746,7 @@ def upscale_comfyui(
 def upscale_ffmpeg(
     input_path: str = typer.Argument(..., help="输入视频或图片路径（媒体按魔数自动判别）"),
     target: Optional[str] = typer.Option(
-        None, "--target", help="目标档位：视频 720p/1080p/4k（短边）；图片 2k/4k（长边）。缺省按媒体走设置页默认"
+        None, "--target", help="目标档位：视频 720p/1080p/4k（短边）；图片 2k/4k（约 4MP/8MP 面积）。缺省按媒体走设置页默认"
     ),
     out: Optional[Path] = typer.Option(None, "--out", "-o", help="另外落一份到这个路径"),
     json_out: bool = typer.Option(False, "--json", help="结果以 JSON 输出到终端"),

@@ -293,33 +293,37 @@ def _make_image(path: pathlib.Path, width: int, height: int, fmt: str = "PNG") -
 
 def test_image_target_table_and_plan():
     table = adhoc_upscale.IMAGE_TARGET_SIZES
+    # 面积档：2K ≈ 4MP / 4K ≈ 8MP；16:9 落 2728×1536 / 3864×2176
     assert table["2k"]["1:1"] == (2048, 2048)
-    assert table["4k"]["1:1"] == (4096, 4096)
-    assert table["2k"]["16:9"] == (2048, 1152)
-    assert table["4k"]["16:9"] == (4096, 2304)
-    assert table["2k"]["21:9"] == (2048, 880)
+    assert table["4k"]["1:1"] == (2896, 2896)
+    assert table["2k"]["16:9"] == (2728, 1536)
+    assert table["4k"]["16:9"] == (3864, 2176)
+    assert table["2k"]["9:16"] == (1536, 2728)
+    assert table["4k"]["9:16"] == (2176, 3864)
     for tier, rows in table.items():
+        lo, hi = (4.0e6, 4.4e6) if tier == "2k" else (8.2e6, 8.6e6)
         for ratio, (w, h) in rows.items():
-            assert max(w, h) == (2048 if tier == "2k" else 4096), (tier, ratio)
-            assert min(w, h) % 8 == 0, (tier, ratio)
+            assert lo <= w * h <= hi, (tier, ratio, w * h)
+            assert w % 8 == 0 and h % 8 == 0, (tier, ratio)
     # 画幅最近匹配
     assert adhoc_upscale.match_aspect_ratio(1080, 1440) == "3:4"
     assert adhoc_upscale.match_aspect_ratio(1920, 1080) == "16:9"
     assert adhoc_upscale.match_aspect_ratio(1000, 1000) == "1:1"
-    # 1080×1440（3:4）→ 2K 1536×2048 / 4K 3072×4096
+    # 1080×1440（3:4）→ 2K 1776×2368 / 4K 2512×3344
     plan = adhoc_upscale.image_plan(1080, 1440, "2k")
     assert plan["passthrough"] is False
     assert plan["aspect_ratio"] == "3:4"
-    assert (plan["target_width"], plan["target_height"]) == (1536, 2048)
-    assert plan["multiplier"] == pytest.approx(round(2048 / 1440, 6))
-    assert (plan["output_width"], plan["output_height"]) == (1536, 2048)
+    assert (plan["target_width"], plan["target_height"]) == (1776, 2368)
+    assert plan["multiplier"] == pytest.approx(round(2368 / 1440, 6))
+    assert (plan["output_width"], plan["output_height"]) == (1776, 2368)
     plan4 = adhoc_upscale.image_plan(1080, 1440, "4k")
-    assert plan4["multiplier"] == pytest.approx(round(4096 / 1440, 6))
-    assert (plan4["output_width"], plan4["output_height"]) == (3072, 4096)
+    assert (plan4["target_width"], plan4["target_height"]) == (2512, 3344)
+    assert plan4["multiplier"] == pytest.approx(round(3344 / 1440, 6))
+    assert (plan4["output_width"], plan4["output_height"]) == (2508, 3344)
     # 源长边已达标 → passthrough
     assert adhoc_upscale.image_plan(2048, 2048, "2k")["passthrough"] is True
     assert adhoc_upscale.image_plan(4096, 4096, "4k")["passthrough"] is True
-    # 源已超 2K 但目标 4K → 仍需放大
+    # 源已超 2K 但目标 4K（1:1 目标 2896）→ 仍需放大
     assert adhoc_upscale.image_plan(2400, 2400, "4k")["passthrough"] is False
     with pytest.raises(adhoc_upscale.UpscaleError, match="target"):
         adhoc_upscale.image_plan(1000, 1000, "2160p")
@@ -397,16 +401,16 @@ def test_ffmpeg_image_upscale_end_to_end(env):
     assert result.media == "image"
     assert result.passthrough is False
     assert result.source_width == 300 and result.source_height == 400
-    assert result.target_width == 1536 and result.target_height == 2048
-    assert result.width == 1536 and result.height == 2048
-    assert result.multiplier == pytest.approx(round(2048 / 400, 6))
+    assert result.target_width == 1776 and result.target_height == 2368
+    assert result.width == 1776 and result.height == 2368
+    assert result.multiplier == pytest.approx(round(2368 / 400, 6))
     assert result.run_id.startswith("upi_")
     out = pathlib.Path(result.image_path)
     assert out.exists() and out.suffix == ".png"
     from PIL import Image
 
     with Image.open(out) as image:
-        assert image.size == (1536, 2048)
+        assert image.size == (1776, 2368)
         assert image.mode == "RGBA"  # 透明通道保留
     assert result.thumb_path and pathlib.Path(result.thumb_path).exists()
     manifest = adhoc_upscale.read_manifest(result.run_id)
@@ -421,7 +425,7 @@ def test_ffmpeg_image_upscale_end_to_end(env):
 
 
 def test_ffmpeg_image_passthrough_when_source_meets_target(env):
-    source = _make_image(env / "big.png", 2048, 1536)
+    source = _make_image(env / "big.png", 2368, 1776)
     result = adhoc_upscale.generate(
         adhoc_upscale.UpscaleRequest(backend="ffmpeg", input_path=source, target="2k")
     )
@@ -429,7 +433,7 @@ def test_ffmpeg_image_passthrough_when_source_meets_target(env):
     assert result.media == "image"
     assert result.passthrough is True
     assert result.multiplier == 0.0
-    assert result.width == 2048 and result.height == 1536
+    assert result.width == 2368 and result.height == 1776
     assert pathlib.Path(result.image_path).exists()
 
 
@@ -463,7 +467,7 @@ def test_api_upscale_image_run_id_and_staged_upload(tmp_path, monkeypatch):
     assert status["media"] == "image"
     assert status["image_url"] == f"/upscales/{payload['run_id']}/image"
     assert status["thumb_url"] == f"/upscales/{payload['run_id']}/thumb"
-    assert status["width"] == 2048 and status["height"] == 1536  # 4:3 最近画幅，长边 2048
+    assert status["width"] == 2368 and status["height"] == 1776  # 4:3 最近画幅，2K ≈ 4MP
     assert client.get(status["image_url"]).status_code == 200
     assert client.get(status["thumb_url"]).status_code == 200
     # 视频端点对图片 run 返回 404

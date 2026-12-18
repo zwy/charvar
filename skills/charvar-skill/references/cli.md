@@ -183,14 +183,14 @@ mode 按输入自动分派（charvar 内部处理，调的人不用选）：
 
 ## charvar upscale comfyui / ffmpeg
 
-给一段**已有的视频**（短边 → 720p/1080p/4k）或一张**已有的图片**（长边 → 2k/4k）放大。
+给一段**已有的视频**（短边 → 720p/1080p/4k）或一张**已有的图片**（面积档：2K ≈ 4MP / 4K ≈ 8MP）放大。
 媒体按输入文件魔数自动判别（mp4/mov/mpeg/webm = 视频；png/jpg/webp = 图片），
 `--target` 语义随媒体分线。两条后端：
 
 | 参数 | 类型 | 默认 | 说明 |
 |---|---|---|---|
 | `input_path` | 位置参数 | — | 输入视频或图片（按魔数判格式，不信后缀） |
-| `--target` | str | 视频 `1080p` / 图片 `2k`（设置页默认） | 视频：`720p`/`1080p`/`4k`（短边 2160）；图片：`2k`/`4k`（长边 2048/4096，内置 9 种画幅像素表） |
+| `--target` | str | 视频 `1080p` / 图片 `2k`（设置页默认） | 视频：`720p`/`1080p`/`4k`（短边 2160）；图片：`2k`/`4k`（面积档 2K≈4MP / 4K≈8MP，16:9 为 2728×1536 / 3864×2176，内置 9 种画幅像素表） |
 | `--workflow` | str | 视频 `utility_seedvr2_3b_int8_upscale_video` / 图片 `utility_seedvr2_7b_int8_upscale_image_api`（设置页可覆写） | 仅 comfyui：SeedVR2 workflow 名（data/workflows/ 成对文件） |
 | `--seed` | int | 随机 15 位大种子 | 仅 comfyui 图片：显式采样 seed（非负，≤2^53-1）可复现；缺省 `[10^14,10^15)` 随机大种子（如 `286246136164436`） |
 | `--timeout` | float | 1800（comfyui） | 轮询超时秒数；超时时作业还在跑，manifest 保留可续查 |
@@ -207,7 +207,7 @@ mode 按输入自动分派（charvar 内部处理，调的人不用选）：
   按 mapping.json 注入（视频 multiplier = 目标短边/源短边；图片 = 目标长边/源长边，
   节点 id 一律来自 mapping）；成品靠轮询 ComfyUI history 收（prompt_id 在 manifest.job.id）。
 - ffmpeg 后端：视频 = lanczos + libx264 crf18 重编码，输出宽高取偶；图片 = lanczos
-  单帧 PNG 无损（保留 alpha），长边精确落 2048/4096。
+  单帧 PNG 无损（保留 alpha），长边按画幅表落 2K/4K 档目标长边。
 - 产物落 `data/generated/adhoc_upscale/{id}/`（视频 run_id `ups_` / 图片 `upi_`；
   original/ 成品 + thumbs/ 海报或 WebP 缩略图 + manifest），网页「放大」页签（视频/图片
   分段切换）同一条通路；settings「放大页默认」组存默认后端、视频/图片档位与 workflow。

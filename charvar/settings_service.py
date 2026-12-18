@@ -163,7 +163,7 @@ class UpscaleSettings(BaseModel):
     - target: 视频输出短边档位 720p/1080p/4k（默认 1080p）；
     - workflow: 视频 ComfyUI 放大 workflow 名，空 = 兜底
       utility_seedvr2_3b_int8_upscale_video；
-    - image_target: 图片输出长边档位 2k/4k（默认 2k）；
+    - image_target: 图片输出面积档位 2k/4k（2K ≈ 4MP / 4K ≈ 8MP，默认 2k）；
     - image_workflow: 图片 ComfyUI 放大 workflow 名，空 = 兜底
       utility_seedvr2_7b_int8_upscale_image_api。
     """

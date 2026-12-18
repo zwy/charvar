@@ -25,13 +25,13 @@ const UP_TARGET_OPTIONS = {
     ["4k", "4K（短边 2160）"],
   ],
   image: [
-    ["2k", "2K（长边 2048）"],
-    ["4k", "4K（长边 4096）"],
+    ["2k", "2K（约 4MP）"],
+    ["4k", "4K（约 8MP）"],
   ],
 };
 const UP_MEDIA_HINT = {
   video: "按短边定档：720p / 1080p / 4K 短边 2160",
-  image: "按长边定档：2K 长边 2048 / 4K 长边 4096（按画幅最近比例缩放）",
+  image: "按面积定档：2K ≈ 4MP / 4K ≈ 8MP；按源图最近画幅匹配目标宽高",
 };
 const UP_BACKEND_HINT = {
   video: {

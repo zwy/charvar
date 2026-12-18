@@ -133,8 +133,8 @@ charvar 的网页顶栏也有「图片」页签（`http://127.0.0.1:8710`），�
   `references/cli.md`；首用合规确认（`AigcComplianceConfirmationRequired`）要去即梦网页端过一次。
 ## 放大（视频 / 图片，SeedVR2 / FFmpeg 通路）
 
-给一段已有的视频（把**短边**放大到 720p/1080p/4k）或一张已有的图片（把**长边**
-放大到 2k/4k）放大；输入是视频还是图片按文件魔数自动判别，同一条命令。后端两选一：
+给一段已有的视频（把**短边**放大到 720p/1080p/4k）或一张已有的图片（按**面积档**
+放大：2K ≈ 4MP / 4K ≈ 8MP）放大；输入是视频还是图片按文件魔数自动判别，同一条命令。后端两选一：
 `comfyui` = SeedVR2 超分修复（视频 3B / 图片 7B workflow，ComfyUI 队列作业，可能几分钟）；
 `ffmpeg` = 本机 lanczos 插值（视频重编码 / 图片 PNG 无损，秒级）。**源已达标
 （视频短边 ≥ 目标短边 / 图片长边 ≥ 目标长边）时原样复制返回，不跑放大** ——
@@ -147,9 +147,9 @@ SeedVR2 是超分模型，别拿它做缩小或者无增益的重跑。
 ~/.local/bin/charvar upscale ffmpeg photo.png --target 2k
 ```
 
-- `--target`：视频 720p / 1080p / 4k（短边 2160）；图片 2k / 4k（长边 2048 / 4096，
-  内置 9 种画幅像素表，按源图最近画幅算 multiplier 注入 workflow）；缺省按媒体走
-  设置页默认（视频 1080p / 图片 2k）。
+- `--target`：视频 720p / 1080p / 4k（短边 2160）；图片 2k / 4k（**面积档**：
+  2K ≈ 4MP（16:9 2728×1536）/ 4K ≈ 8MP（16:9 3864×2176），内置 9 种画幅像素表，
+  按源图最近画幅算 multiplier 注入 workflow）；缺省按媒体走设置页默认（视频 1080p / 图片 2k）。
 - 图片 SeedVR2 的采样 seed 缺省随机 15 位大种子（如 `286246136164436`），
   `--seed <int>` 可显式复现；实际 seed 记在 manifest/输出里。
 - SeedVR2 走 ComfyUI 队列：`--timeout` 默认 1800s；超时时作业还在跑，
@@ -451,7 +451,7 @@ LLM 保留身份/服装/画风事实，去掉场景/摆拍动作/手持道具/�
 
 ## 版本记录
 
-1.19.0（2026-12-18）：**新增图片放大通路**（与视频放大同一条 adhoc 通路）：`charvar upscale comfyui|ffmpeg <图片>` 自动识别图片，目标档位 2k/4k（长边 2048/4096，内置 9 种画幅像素表，按目标长边/源长边算 multiplier 注入 ResizeImageMaskNode）；SeedVR2 换用 7B 图片 workflow（新 mapping：image/multiplier/seed/filename_prefix），seed 缺省随机 15 位大种子（`--seed` 可复现）；另加 FFmpeg 图片放大（lanczos → PNG 保留 alpha）；源长边已达标原样返回；网页「放大」页签新增视频/图片切换 + 图片最近生成/缩略图/下载，设置页「放大页默认」可配图片档位与 workflow。细则 docs/图片放大.md。
+1.19.0（2026-12-18）：**新增图片放大通路**（与视频放大同一条 adhoc 通路）：`charvar upscale comfyui|ffmpeg <图片>` 自动识别图片，目标档位 2k/4k 按面积定义（2K ≈ 4MP / 4K ≈ 8MP，16:9 分别落 2728×1536 / 3864×2176；内置 9 种画幅像素表，按目标长边/源长边算 multiplier 注入 ResizeImageMaskNode）；SeedVR2 换用 7B 图片 workflow（新 mapping：image/multiplier/seed/filename_prefix），seed 缺省随机 15 位大种子（`--seed` 可复现）；另加 FFmpeg 图片放大（lanczos → PNG 保留 alpha）；源长边已达标原样返回；网页「放大」页签新增视频/图片切换 + 图片最近生成/缩略图/下载，设置页「放大页默认」可配图片档位与 workflow。细则 docs/图片放大.md。
 1.18.0（2026-12-18）：`charvar subject sheet` 新增六视图版式 `--views 6`（默认仍 4）：参照示例图 2 行 × 3 列共 6 格、纯白或浅灰无缝背景（与四视图一致）——上排正面/侧面/背面三个全身像 + 下排正面/侧面/背面三个半身像（半身像裁到腰部、下装不入画、正面半身像正对镜头直视眼睛）；成稿禁用「六视图/六个视图」措辞（改写为「两行三列共 6 个描绘」），版式前置+收束、软告警同 4 视图；六视图出图建议 `--aspect 4:3`（示例图 2000×1481）。
 1.17.0（2026-12-17）：**新增角色设定图提示词生成** `charvar subject sheet <来源文件>`（kp/raw/卡片 JSON → 四视图设定图文生图提示词，只出提示词不出图，不落 DB）：LLM 保留身份/服装/画风、去掉场景动作手持道具镜头光影、协调补全半身缺的下装鞋袜，套四视图版式（左放大正面半身像+右正/侧/背三全身）；`--image` 垫原图给视觉 LLM 读外观（不进成稿）、`--subject` 人设约束、`--lang zh|en|any`、`--json` 回报 filled/removed/assumptions/warnings；成稿出现 `<imageN>`/参考图判不合格，误加 Negative Prompt 段自动砍掉。
 - **1.13.0**（2026-12-10）**新增动画 GIF 通路（OpenRouter gpt-image-2.6 原生动画）**：`charvar gif openrouter`（提示词 → 动画 gif，`POST /images` 带 `output_format: "gif"`，同步一步到终态）与 `charvar gif models`。默认模型 `openai/gpt-image-2.6-flare`（快档；sunburst 细节更多，`OP_GIF_MODEL` 可换），模型清单由目录 `output_format` 含 gif 机读过滤。要点：`--frames 2-64` / `--frame-ms 20-2000` 缺省不发（provider 默认 ~9 帧 ~200ms）；帧画在一张 sprite sheet 上（固定像素预算），画幅只发枚举比例不发像素 size；`--ref` ≤4 张 i2i 动画化（参考图只当图发）；目录未声明 seed，`--seed` 现阶段不透传；产物落 `data/generated/adhoc_gif/`（original GIF + 首帧静态 WebP 缩略图 + manifest 记实收费用与实际帧数），不落 runs 表；网页顶栏新增「GIF」页签 + 设置页「OpenRouter GIF」组同一条通路。
