@@ -1301,9 +1301,19 @@ function buildVideoRecentCard(rec) {
   card.dataset.runId = rec.run_id;
   if (rec.has_video) {
     card.innerHTML = `<video controls preload="metadata" poster="/videos/${encodeURIComponent(rec.run_id)}/poster" src="/videos/${encodeURIComponent(rec.run_id)}/video"></video>`;
+  } else if (rec.status === "failed") {
+    card.classList.add("is-failed");
+    const rawErr = String(rec.error || "").trim();
+    card.innerHTML = `<div class="image-placeholder placeholder-error"${rawErr ? ` title="${escapeHtml(rawErr)}"` : ""}>
+      <span class="badge badge-error">生成失败</span>
+      <span class="placeholder-reason">${escapeHtml(errorReason(rawErr))}</span>
+    </div>`;
   } else {
     const label = VIDEO_STATUS_LABELS[rec.status] || rec.status;
-    card.innerHTML = `<div class="image-placeholder">${escapeHtml(label)}</div>`;
+    card.innerHTML = `<div class="image-placeholder placeholder-pending">
+      <span class="badge badge-queued">${escapeHtml(label)}</span>
+      <span class="placeholder-reason">等待出片…</span>
+    </div>`;
   }
   const meta = document.createElement("div");
   meta.className = "image-meta";
@@ -1409,7 +1419,7 @@ function buildVideoRecentCard(rec) {
   note.className = "image-meta";
   note.innerHTML = `<span>${escapeHtml([rec.resolution, rec.duration != null ? rec.duration + "s" : "", VIDEO_STATUS_LABELS[rec.status] || rec.status].filter(Boolean).join(" · "))}</span>`;
   card.appendChild(note);
-  if (rec.error) {
+  if (rec.error && !card.classList.contains("is-failed")) {
     const errLine = document.createElement("p");
     errLine.className = "hint";
     errLine.textContent = rec.error;

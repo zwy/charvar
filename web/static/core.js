@@ -104,6 +104,18 @@ function escapeHtml(text) {
   }[c]));
 }
 
+/* 失败记录的错误摘要（图片/视频/放大最近生成共用）：剥掉 Adhoc*Error /
+   「xx 失败」「API 返回 HTTP xxx」这类重复包装，留真正原因；完整原文由调用方挂 title。 */
+function errorReason(raw) {
+  let s = String(raw || "").trim();
+  if (!s) return "未记录错误信息";
+  s = s.replace(/^\w*Error:\s*/, "");
+  s = s.replace(/^(?:OpenRouter|ComfyUI|即梦)?[^：:]{0,12}失败[：:]\s*/, "");
+  s = s.replace(/^[^：:]{0,48}?返回\s*HTTP\s*\d{3}[：:]\s*/i, "");
+  s = s.replace(/^(?:OpenRouter|ComfyUI|即梦)\s*(?:鉴权\/余额|限流|视频提交)?(?:失败)?（HTTP\s*\d{3}）[：:]\s*/i, "");
+  return s.trim() || String(raw).trim();
+}
+
 /* 模型下拉条目文案：id 优先（排序与选型都按 id），name 只在跟 id 不同时附带展示
    （gen.js/video.js/tts.js/recipes_genparams.js 共用）。调用方负责对返回值 escapeHtml。 */
 function modelLabel(id, name) {

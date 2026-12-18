@@ -428,6 +428,21 @@ function buildUpsRecentCard(rec) {
   card.className = "image-card video-card";
   card.dataset.runId = rec.run_id;
   const ru = encodeURIComponent(rec.run_id);
+  const placeholderHtml = () => {
+    if (rec.status === "failed") {
+      card.classList.add("is-failed");
+      const rawErr = String(rec.error || "").trim();
+      return `<div class="image-placeholder placeholder-error"${rawErr ? ` title="${escapeHtml(rawErr)}"` : ""}>
+        <span class="badge badge-error">放大失败</span>
+        <span class="placeholder-reason">${escapeHtml(errorReason(rawErr))}</span>
+      </div>`;
+    }
+    const label = UP_STATUS_LABELS[rec.status] || rec.status;
+    return `<div class="image-placeholder placeholder-pending">
+      <span class="badge badge-queued">${escapeHtml(label)}</span>
+      <span class="placeholder-reason">等待处理…</span>
+    </div>`;
+  };
   if (isImage) {
     if (rec.has_image) {
       const imgUrl = `/upscales/${ru}/image`;
@@ -437,12 +452,12 @@ function buildUpsRecentCard(rec) {
       thumb.title = "点击预览大图";
       thumb.addEventListener("click", () => Media.showGalleryFrom(thumb));
     } else {
-      card.innerHTML = `<div class="image-placeholder">${escapeHtml(UP_STATUS_LABELS[rec.status] || rec.status)}</div>`;
+      card.innerHTML = placeholderHtml();
     }
   } else if (rec.has_video) {
     card.innerHTML = `<video controls preload="metadata" poster="/upscales/${ru}/poster" src="/upscales/${ru}/video"></video>`;
   } else {
-    card.innerHTML = `<div class="image-placeholder">${escapeHtml(UP_STATUS_LABELS[rec.status] || rec.status)}</div>`;
+    card.innerHTML = placeholderHtml();
   }
   const meta = document.createElement("div");
   meta.className = "image-meta";
@@ -533,7 +548,7 @@ function buildUpsRecentCard(rec) {
     : (rec.width ? `${rec.width}×${rec.height}` : "");
   note.innerHTML = `<span>${escapeHtml([dimsText, mult, UP_STATUS_LABELS[rec.status] || rec.status].filter(Boolean).join(" · "))}</span>`;
   card.appendChild(note);
-  if (rec.error) {
+  if (rec.error && !card.classList.contains("is-failed")) {
     const errLine = document.createElement("p");
     errLine.className = "hint";
     errLine.textContent = rec.error;

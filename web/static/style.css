@@ -447,7 +447,33 @@ td .caption { color: var(--muted); }
 .image-card .image-actions { display: flex; gap: 6px; padding-bottom: 10px; flex-wrap: wrap; }
 .image-card p { margin: 0 10px 10px; font-size: 12px; color: var(--muted); text-align: left; }
 .image-card .image-meta, .image-placeholder { padding: 0 10px 8px; font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 6px; min-height: 26px; }
-.image-placeholder { display: grid; place-items: center; min-height: 240px; text-align: center; background: #f4f6f9; }
+.image-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: 240px;
+  padding: 14px 12px;
+  text-align: center;
+  background: #f4f6f9;
+  color: var(--muted);
+}
+/* 失败占位（图片页最近生成）：错误底色 + 红色徽章 + 原因摘要（最多 4 行，全文在 title） */
+.image-placeholder.placeholder-error { background: #fdecec; color: var(--danger); }
+.image-placeholder.placeholder-error .badge { background: #fff; }
+.placeholder-reason {
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.image-card.is-failed { cursor: default; }
+.image-card.is-failed:hover, .image-card.is-failed:focus-visible { border-color: var(--line); box-shadow: none; }
 .sheet-card { min-height: 0; }
 .sheet-card img { height: auto; object-fit: contain; }
 .image-overlay { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(14,19,26,0.62); padding: 20px; z-index: 100; overflow: auto; }

@@ -588,9 +588,18 @@ async function loadAdhocRecent(page = adhocRecentState.page) {
         const thumb = card.querySelector("img");
         thumb.title = "点击预览大图";
         thumb.addEventListener("click", () => Media.showGalleryFrom(thumb));
+      } else if (rec.status === "error") {
+        card.classList.add("is-failed");
+        const rawErr = String(rec.error || "").trim();
+        card.innerHTML = `<div class="image-placeholder placeholder-error"${rawErr ? ` title="${escapeHtml(rawErr)}"` : ""}>
+          <span class="badge badge-error">生成失败</span>
+          <span class="placeholder-reason">${escapeHtml(errorReason(rawErr))}</span>
+        </div>`;
       } else {
-        const label = rec.status === "error" ? "失败" : "已入队";
-        card.innerHTML = `<div class="image-placeholder">${label}</div>`;
+        card.innerHTML = `<div class="image-placeholder placeholder-pending">
+          <span class="badge badge-queued">已入队</span>
+          <span class="placeholder-reason">等待出图…</span>
+        </div>`;
       }
       const meta = document.createElement("div");
       meta.className = "image-meta";
