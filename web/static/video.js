@@ -481,6 +481,7 @@ function renderVideoFrame() {
 function renderVideoRefs() {
   const box = $("#video-ref-list");
   box.innerHTML = "";
+  box.setAttribute("data-lb-group", "");
   if (!videoState.references.length) {
     const empty = document.createElement("div");
     empty.className = "ref-empty";
@@ -490,7 +491,7 @@ function renderVideoRefs() {
   videoState.references.forEach((ref, index) => {
     const el = document.createElement("div");
     el.className = "ref-pick";
-    el.innerHTML = `${ref.url ? `<img src="${ref.url}" alt="">` : `<span class="ref-thumb-empty"></span>`}
+    el.innerHTML = `${ref.url ? `<img src="${ref.url}" alt="" data-lb-url="${escapeHtml(ref.url)}" data-lb-cap="${escapeHtml(ref.name || "")}">` : `<span class="ref-thumb-empty"></span>`}
       <span class="ref-name">${escapeHtml(ref.name || "参考图 " + (index + 1))}</span>
       <span class="badge">#${index + 1}</span>`;
     const img = el.querySelector("img");
@@ -498,7 +499,7 @@ function renderVideoRefs() {
       img.title = "预览大图";
       img.addEventListener("click", (ev) => {
         ev.stopPropagation();
-        Media.showImageModal(ref.url, ref.name || "");
+        Media.showGalleryFrom(img);
       });
     }
     const del = document.createElement("button");

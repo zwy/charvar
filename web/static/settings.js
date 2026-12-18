@@ -97,7 +97,8 @@ async function loadSettings() {
     const [settings, comfy] = await Promise.all([api("/settings"), api("/comfy/workflows")]);
     const names = (comfy.workflows || []).filter((w) => w.has_workflow && w.has_mapping).map((w) => w.name);
     for (const [sel, value] of [["#set-t2i", settings.comfy_t2i_workflow], ["#set-edit", settings.comfy_edit_workflow],
-        ["#set-ups-workflow", settings.upscale ? settings.upscale.workflow : ""]]) {
+        ["#set-ups-workflow", settings.upscale ? settings.upscale.workflow : ""],
+        ["#set-ups-image-workflow", settings.upscale ? settings.upscale.image_workflow : ""]]) {
       const el = $(sel);
       el.innerHTML = names.map((n) => `<option value="${n}">${n}</option>`).join("") ||
         `<option value="">（data/workflows 没有成对 workflow）</option>`;
@@ -110,10 +111,11 @@ async function loadSettings() {
     $("#set-llm-key").value = "";
     $("#set-llm-key").placeholder = settings.llm_configured ? "已配置（留空保持不变）" : "留空 = 环境变量 LLM_API_KEY";
     $("#set-negative").value = settings.default_negative_prompt || "";
-    // 「放大页默认」：后端/目标短边（workflow 下拉在上面已按成对名单填充）
+    // 「放大页默认」：后端/视频目标短边/图片目标长边（workflow 下拉在上面已按成对名单填充）
     const up = settings.upscale || {};
     if ($("#set-ups-backend")) $("#set-ups-backend").value = up.backend || "comfyui";
     if ($("#set-ups-target")) $("#set-ups-target").value = ["720p", "1080p", "4k"].includes(up.target) ? up.target : "1080p";
+    if ($("#set-ups-image-target")) $("#set-ups-image-target").value = ["2k", "4k"].includes(up.image_target) ? up.image_target : "2k";
     try {
       const models = await api("/openrouter/models");
       OR_MODEL_OPTIONS = models.models || [];
@@ -321,11 +323,13 @@ $("#btn-settings-save").addEventListener("click", async () => {
   patch.openrouter_gif = {
     model: $("#set-or-gif-model").value.trim(),
   };
-  // 放大页默认：workflow 空串 = 落库为空 = adhoc_upscale 兜底 workflow
+  // 放大页默认：workflow 空串 = 落库为空 = adhoc_upscale 按媒体的兜底 workflow
   patch.upscale = {
     backend: $("#set-ups-backend").value,
     target: $("#set-ups-target").value,
     workflow: $("#set-ups-workflow").value.trim(),
+    image_target: $("#set-ups-image-target").value,
+    image_workflow: $("#set-ups-image-workflow").value.trim(),
   };
   try {
     await api("/settings", { method: "PUT", body: JSON.stringify(patch) });

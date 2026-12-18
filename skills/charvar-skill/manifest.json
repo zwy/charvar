@@ -1,8 +1,8 @@
 {
   "name": "charvar-skill",
-  "version": "1.18.0",
+  "version": "1.19.0",
   "updated": "2026-12-18",
-  "description": "按提示词实际出图/出视频/出动画的 Claude Code skill：ComfyUI、OpenRouter、即梦三条通路 + 视频放大（SeedVR2/FFmpeg）+ OpenRouter 语音（TTS）+ 音乐（Lyria 3）+ 动画 GIF（gpt-image-2.6）+ 主体档案 CLI + 提示词提取（帖子原文 → 结构化卡片 extract）+ 帖子结构化分类（classify）+ 角色设定图提示词（subject sheet 四/六视图）。",
+  "description": "按提示词实际出图/出视频/出动画的 Claude Code skill：ComfyUI、OpenRouter、即梦三条通路 + 视频/图片放大（SeedVR2/FFmpeg）+ OpenRouter 语音（TTS）+ 音乐（Lyria 3）+ 动画 GIF（gpt-image-2.6）+ 主体档案 CLI + 提示词提取（帖子原文 → 结构化卡片 extract）+ 帖子结构化分类（classify）+ 角色设定图提示词（subject sheet 四/六视图）。",
   "entrypoint": "SKILL.md",
   "files": {
     "manifest.json": "版本、文件清单与检查结果记录。",
@@ -16,6 +16,11 @@
     "note": "本 skill 无自带脚本；由仓库级 tests/test_skills.py 校验 frontmatter、版本同步与文件清单。"
   },
   "history": [
+    {
+      "version": "1.19.0",
+      "updated": "2026-12-18",
+      "note": "新增图片放大通路（与视频放大同一条 adhoc 通路）：charvar upscale comfyui|ffmpeg <图片> 自动识别图片，目标档位 2k/4k（长边 2048/4096，内置 9 种画幅像素表，按目标长边/源长边算 multiplier 注入 ResizeImageMaskNode）；SeedVR2 换用 7B 图片 workflow（新 mapping：image/multiplier/seed/filename_prefix），seed 缺省随机 15 位大种子（--seed 可复现）；另加 FFmpeg 图片放大（lanczos → PNG 保留 alpha）；源长边已达标原样返回；网页「放大」页签新增视频/图片切换 + 图片最近生成/缩略图/下载，设置页「放大页默认」可配图片档位与 workflow。细则 docs/图片放大.md。"
+    },
     {
       "version": "1.18.0",
       "updated": "2026-12-18",

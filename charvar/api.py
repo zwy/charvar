@@ -480,18 +480,23 @@ class VideoGenerateRequest(BaseModel):
 class UpscaleGenerateRequest(BaseModel):
     """网页「放大」页的请求（与 CLI ``charvar upscale`` 同一套参数；SeedVR2 / ffmpeg 两路）。
 
-    输入视频两个来源、**只认 id 不认路径**（和参考图同一条纪律）：
-    - ``staged_id``：``POST /upscales/upload`` 的上传暂存 id；
+    输入三个来源、**只认 id 不认路径**（和参考图同一条纪律）：
+    - ``staged_id``：``POST /upscales/upload`` 的上传暂存 id（视频或图片，魔数判别）；
     - ``video_run_id``：视频 run（``GET /videos`` 榜单里的 run_id，产物在
-      落盘布局里，服务端从 ``adhoc_video.video_file`` 取真实路径 —— 浏览器永远不给路径）。
-    两者只能给一个。异步作业：本端点只提交（源已达标时同步返回原样复制结果），
-    前端按 /upscales/{run_id}/status 轮询。backend/target 空串 = 设置页「放大」默认。
+      落盘布局里，服务端从 ``adhoc_video.video_file`` 取真实路径 —— 浏览器永远不给路径）；
+    - ``image_run_id``：图片 run（``GET /adhoc`` 榜单里的 run_id，服务端从
+      ``adhoc.original_file`` 取真实路径）。
+    三者只能给一个。媒体按输入文件魔数自动判定。异步作业：本端点只提交（源已达标时
+    同步返回原样复制结果），前端按 /upscales/{run_id}/status 轮询。
+    backend/target 空串 = 设置页「放大」默认（target 按媒体各有一档）。
     """
 
     staged_id: str = ""
     video_run_id: str = ""
+    image_run_id: str = ""
     backend: str = ""  # 空 = 设置页；显式值 comfyui(SeedVR2) / ffmpeg
-    target: str = ""  # 空 = 设置页；720p/1080p/4k
+    target: str = ""  # 空 = 设置页；视频 720p/1080p/4k，图片 2k/4k
+    seed: int | None = None  # 仅 comfyui 图片生效；空 = 随机 15 位大种子
 
 
 class TtsGenerateRequest(BaseModel):
@@ -2624,14 +2629,20 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
 
     @app.post("/upscales/upload")
     def api_upscale_input_upload(file: UploadFile) -> dict[str, Any]:
-        """上传一段要放大的输入视频 → 暂存并返回 id（≤200MB，按魔数判容器）。"""
+        """上传一段要放大的输入（视频或图片）→ 暂存并返回 id（≤200MB，按魔数判格式）。"""
         data = file.file.read()
         try:
             path = adhoc_upscale_service.save_staged_input(data, file.filename or "")
+            media = adhoc_upscale_service.detect_media(path)
         except adhoc_upscale_service.UpscaleError as exc:
             raise HTTPException(400, str(exc)) from exc
         adhoc_upscale_service.prune_staged_inputs()
-        return {"id": path.stem, "name": path.name, "size": path.stat().st_size}
+        return {
+            "id": path.stem,
+            "name": path.name,
+            "size": path.stat().st_size,
+            "media": media,
+        }
 
     @app.delete("/upscales/upload/{ref_id}")
     def api_upscale_input_delete(ref_id: str) -> dict[str, Any]:
@@ -2650,19 +2661,20 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
 
     @app.post("/upscales/generate")
     def api_upscale_generate(req: UpscaleGenerateRequest) -> dict[str, Any]:
-        """放大：给一段视频把短边放大到目标档位（异步作业，提交即返回）。
+        """放大：给视频/图片放大到目标档位（异步作业，提交即返回）。
 
         走的是 CLI ``charvar upscale`` 同一套（``charvar.adhoc_upscale``），不落 runs 表。
         """
-        if bool(req.staged_id) == bool(req.video_run_id):
-            raise HTTPException(400, "staged_id 与 video_run_id 必须二选一")
+        sources = [bool(req.staged_id), bool(req.video_run_id), bool(req.image_run_id)]
+        if sum(sources) != 1:
+            raise HTTPException(400, "staged_id / video_run_id / image_run_id 必须三选一（只给一个，二选一以上都拒）")
         if req.staged_id:
             try:
                 input_path = adhoc_upscale_service.staged_input(req.staged_id)
             except adhoc_upscale_service.UpscaleError as exc:
                 raise HTTPException(400, str(exc)) from exc
             input_label = ""
-        else:
+        elif req.video_run_id:
             # 来源是 视频产片：run_id 过严格正则后从落盘布局取真实路径
             try:
                 adhoc_video_service.run_dir(req.video_run_id)
@@ -2673,15 +2685,27 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
             except FileNotFoundError as exc:
                 raise HTTPException(404, str(exc)) from exc
             input_label = req.video_run_id
+        else:
+            # 来源是 图片产片（/adhoc run）：同样只认 id，严格正则 + 落盘布局解析
+            try:
+                adhoc_service.run_dir(req.image_run_id)
+                input_path = adhoc_service.original_file(req.image_run_id)
+            except FileNotFoundError as exc:
+                raise HTTPException(404, str(exc)) from exc
+            except adhoc_service.AdhocError as exc:
+                raise HTTPException(400, str(exc)) from exc
+            input_label = req.image_run_id
         with _db() as conn:
             defaults = settings_service.get_settings(conn).upscale
         backend = (req.backend or "").strip().lower() or defaults.backend
-        target = (req.target or "").strip().lower() or defaults.target
+        # target 空串 = 模块按媒体（视频/图片）各取设置页默认
+        target = (req.target or "").strip().lower()
         upscale_req = adhoc_upscale_service.UpscaleRequest(
             backend=backend,  # type: ignore[arg-type]
             input_path=input_path,
             input_label=input_label,
             target=target,
+            seed=req.seed,
             wait=False,
             staged_input_id=req.staged_id,
         )
@@ -2700,13 +2724,14 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
         response: Response,
         limit: int = Query(20, ge=1, le=100),
         offset: int = Query(0, ge=0),
+        media: str = Query("", description="按媒体筛（video / image；空=全部）"),
     ) -> list[dict[str, Any]]:
-        """最近的 放大记录（读 manifest.json；不落 runs 表）。
+        """最近的 放大记录（读 manifest.json；不落 runs 表），可按媒体过滤。
 
         列表本体保持裸数组；总数走 X-Total-Count 响应头，给「最近生成」翻页。
         """
-        response.headers["X-Total-Count"] = str(adhoc_upscale_service.count_recent())
-        return adhoc_upscale_service.list_recent(limit, offset)
+        response.headers["X-Total-Count"] = str(adhoc_upscale_service.count_recent(media))
+        return adhoc_upscale_service.list_recent(limit, offset, media=media)
 
     @app.get("/upscales/{run_id}/status")
     def api_upscale_status(run_id: str) -> dict[str, Any]:
@@ -2718,8 +2743,12 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
         except adhoc_upscale_service.UpscaleError as exc:
             raise HTTPException(400, str(exc)) from exc
         if summary.get("status") == "ready":
-            summary["video_url"] = f"/upscales/{run_id}/video"
-            summary["poster_url"] = f"/upscales/{run_id}/poster"
+            if summary.get("media") == "image":
+                summary["image_url"] = f"/upscales/{run_id}/image"
+                summary["thumb_url"] = f"/upscales/{run_id}/thumb"
+            else:
+                summary["video_url"] = f"/upscales/{run_id}/video"
+                summary["poster_url"] = f"/upscales/{run_id}/poster"
         return summary
 
     @app.get("/upscales/{run_id}/video")
@@ -2736,6 +2765,26 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
         try:
             return FileResponse(
                 adhoc_upscale_service.poster_file(run_id), media_type="image/jpeg"
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except adhoc_upscale_service.UpscaleError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.get("/upscales/{run_id}/image")
+    def api_upscale_image(run_id: str) -> FileResponse:
+        try:
+            return FileResponse(adhoc_upscale_service.image_file(run_id))
+        except FileNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except adhoc_upscale_service.UpscaleError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.get("/upscales/{run_id}/thumb")
+    def api_upscale_thumb(run_id: str) -> FileResponse:
+        try:
+            return FileResponse(
+                adhoc_upscale_service.thumb_file(run_id), media_type="image/webp"
             )
         except FileNotFoundError as exc:
             raise HTTPException(404, str(exc)) from exc

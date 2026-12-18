@@ -28,7 +28,7 @@ const FaceGallery = (() => {
       '<div class="face-sec-tabs segmented"></div>' +
       '<div class="face-toolbar-row">' +
       '<select class="face-hair"></select>' +
-      '<input class="face-q" type="search" placeholder="按发型细注 / 发型 / id 搜索（中/日均可）"></input>' +
+      '<input class="face-q" type="search" placeholder="按发型细注 / 发型 / id 搜索（中/日均可，按 / 聚焦）"></input>' +
       "</div>" +
       "</div>" +
       '<div class="face-grid image-grid"></div>' +

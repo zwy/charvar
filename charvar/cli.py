@@ -51,7 +51,7 @@ recipes_app = typer.Typer(help="视频配方：线性步骤执行器（出图批
 app.add_typer(recipes_app, name="recipes")
 app.add_typer(image_app, name="image")
 app.add_typer(video_app, name="video")
-upscale_app = typer.Typer(help="放大：把一段视频的短边放大到目标档位（SeedVR2 / FFmpeg）", no_args_is_help=True)
+upscale_app = typer.Typer(help="放大：视频短边 / 图片长边放大到目标档位（SeedVR2 / FFmpeg）", no_args_is_help=True)
 app.add_typer(upscale_app, name="upscale")
 app.add_typer(tts_app, name="tts")
 music_app = typer.Typer(help="音乐：给一段提示词直接出一行歌曲（OpenRouter Lyria，同步流式）", no_args_is_help=True)
@@ -1641,12 +1641,12 @@ def video_models(
         typer.echo("")
 
 
-# ---------- upscale(放大：SeedVR2 / ffmpeg) ----------
+# ---------- upscale(放大：SeedVR2 / ffmpeg；视频+图片) ----------
 
 def _run_upscale(
     req, json_out: bool, *, timeout_s: float, poll_interval: float
 ) -> None:
-    """跑一次视频放大并输出结果（--json 时 stdout 只有 JSON）。"""
+    """跑一次放大并输出结果（--json 时 stdout 只有 JSON）。"""
     from charvar import adhoc_upscale as adhoc_upscale_service
 
     try:
@@ -1667,27 +1667,48 @@ def _run_upscale(
         typer.echo(f"已提交（job_id={result.job_id}）")
         typer.echo(f"  manifest → {result.manifest_path}")
         return
-    typer.echo(f"完成：{result.video_path}")
-    if result.passthrough:
-        typer.echo(f"  源短边 {result.source_short} 已达目标 {result.target_short}，原样返回（未放大）")
+    if result.media == "image":
+        typer.echo(f"完成：{result.image_path}")
+        if result.passthrough:
+            typer.echo(
+                f"  源长边 {max(result.source_width, result.source_height)} "
+                f"已达目标 {result.target}，原样返回（未放大）"
+            )
+        else:
+            typer.echo(
+                f"  {result.source_width}×{result.source_height} → {result.width}×{result.height}"
+                f"（×{result.multiplier:.2f}，{result.target}）"
+            )
+        if result.seed is not None:
+            typer.echo(f"  seed：{result.seed}")
     else:
-        typer.echo(
-            f"  {result.source_short}p → {result.target_short}p（×{result.multiplier:.2f}）"
-            f"  输出 {result.width}×{result.height}"
-        )
+        typer.echo(f"完成：{result.video_path}")
+        if result.passthrough:
+            typer.echo(f"  源短边 {result.source_short} 已达目标 {result.target_short}，原样返回（未放大）")
+        else:
+            typer.echo(
+                f"  {result.source_short}p → {result.target_short}p（×{result.multiplier:.2f}）"
+                f"  输出 {result.width}×{result.height}"
+            )
     typer.echo(f"  用时：{result.duration_ms / 1000:.1f}s  manifest → {result.manifest_path}")
 
 
 def _upscale_req(
-    backend: str, input_path: str, target: str, workflow: Optional[str], out: Optional[Path]
+    backend: str,
+    input_path: str,
+    target: Optional[str],
+    workflow: Optional[str],
+    out: Optional[Path],
+    seed: Optional[int] = None,
 ):
     from charvar import adhoc_upscale as adhoc_upscale_service
 
     return adhoc_upscale_service.UpscaleRequest(
         backend=backend,
         input_path=Path(input_path).expanduser(),
-        target=target,
+        target=target or "",
         workflow=workflow,
+        seed=seed,
         wait=True,
         out=out,
     )
@@ -1695,37 +1716,44 @@ def _upscale_req(
 
 @upscale_app.command("comfyui")
 def upscale_comfyui(
-    input_path: str = typer.Argument(..., help="输入视频路径"),
-    target: str = typer.Option("1080p", "--target", help="目标短边档位：720p/1080p/4k"),
+    input_path: str = typer.Argument(..., help="输入视频或图片路径（媒体按魔数自动判别）"),
+    target: Optional[str] = typer.Option(
+        None, "--target", help="目标档位：视频 720p/1080p/4k（短边）；图片 2k/4k（长边）。缺省按媒体走设置页默认"
+    ),
     workflow: Optional[str] = typer.Option(
-        None, "--workflow", help="SeedVR2 放大 workflow 名（data/workflows/ 里的名称；默认设置页/兜底）"
+        None, "--workflow", help="SeedVR2 放大 workflow 名（data/workflows/ 里的名称；默认按媒体走设置页/兜底）"
+    ),
+    seed: Optional[int] = typer.Option(
+        None, "--seed", help="仅图片 comfyui 生效：显式采样 seed；缺省随机 15 位大种子"
     ),
     timeout: float = typer.Option(1800.0, "--timeout", help="轮询超时秒数（默认 1800）"),
     poll_interval: float = typer.Option(5.0, "--poll-interval", help="轮询间隔秒数（默认 5）"),
     out: Optional[Path] = typer.Option(None, "--out", "-o", help="另外落一份到这个路径"),
     json_out: bool = typer.Option(False, "--json", help="结果以 JSON 输出到终端"),
 ) -> None:
-    """用 ComfyUI 的 SeedVR2 workflow 放大一段视频（画质修复；异步作业，阻塞到成片）。
+    """用 ComfyUI 的 SeedVR2 workflow 放大一段视频或一张图片（画质修复；异步作业，阻塞到成品）。
 
-    放大倍数按「目标短边/源短边」自动算并注入 workflow；源视频短边已达目标时
-    原样复制返回、不入队。
+    放大倍数按「目标短边/源短边」（视频）或「目标长边/源长边」（图片）自动算并注入
+    workflow；源已达标时原样复制返回、不入队。图片的 seed 缺省随机 15 位大种子。
     """
     from charvar import adhoc_upscale as adhoc_upscale_service
 
-    req = _upscale_req("comfyui", input_path, target, workflow, out)
+    req = _upscale_req("comfyui", input_path, target, workflow, out, seed)
     _run_upscale(req, json_out, timeout_s=timeout, poll_interval=poll_interval)
 
 
 @upscale_app.command("ffmpeg")
 def upscale_ffmpeg(
-    input_path: str = typer.Argument(..., help="输入视频路径"),
-    target: str = typer.Option("1080p", "--target", help="目标短边档位：720p/1080p/4k"),
+    input_path: str = typer.Argument(..., help="输入视频或图片路径（媒体按魔数自动判别）"),
+    target: Optional[str] = typer.Option(
+        None, "--target", help="目标档位：视频 720p/1080p/4k（短边）；图片 2k/4k（长边）。缺省按媒体走设置页默认"
+    ),
     out: Optional[Path] = typer.Option(None, "--out", "-o", help="另外落一份到这个路径"),
     json_out: bool = typer.Option(False, "--json", help="结果以 JSON 输出到终端"),
 ) -> None:
-    """用本机 FFmpeg 快速放大一段视频（lanczos 插值重编码，秒级出片）。
+    """用本机 FFmpeg 快速放大一段视频或一张图片（lanczos 插值：视频重编码 / 图片 PNG）。
 
-    源视频短边已达目标时原样复制返回。
+    源已达标时原样复制返回。
     """
     from charvar import adhoc_upscale as adhoc_upscale_service
 

@@ -1,0 +1,33 @@
+{
+  "description": "SeedVR2 7B int8 图片超分（utility workflow）。放大倍数不是固定 2x：后端按「目标长边（2K=2048 / 4K=4096）/源长边」计算 multiplier 注入 ResizeImageMaskNode（lanczos 按 multiplier 等比缩放后交给 SeedVR2 修复）；源图长边已达目标时调用方直接原样返回、不入队。输入图片由调用方 upload_image 上传后把 ComfyUI 侧文件名注入 LoadImage 的 image 字段。seed 注入 Seed (rgthree) 节点（mode: fixed）：缺省为后端随机 15 位大种子，显式传值可复现。filename_prefix 带子目录（upscale/<run_id>），SaveImage 产物按 run 隔离；ImageCompare 只是对比预览，不进 output_nodes。",
+  "output_nodes": [
+    "9"
+  ],
+  "mappings": [
+    {
+      "field": "image",
+      "node_id": "1",
+      "input_key": "image",
+      "required": true
+    },
+    {
+      "field": "multiplier",
+      "node_id": "66:57",
+      "input_key": "resize_type.multiplier",
+      "required": true
+    },
+    {
+      "field": "seed",
+      "node_id": "76",
+      "input_key": "seed",
+      "required": false,
+      "mode": "fixed"
+    },
+    {
+      "field": "filename_prefix",
+      "node_id": "9",
+      "input_key": "filename_prefix",
+      "required": false
+    }
+  ]
+}

@@ -178,6 +178,20 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 });
 
+/* 按 / 聚焦当前页可见的搜索框（输入框内不拦截；有弹层开着时不抢焦点）。 */
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+  const active = document.activeElement;
+  if (active && (/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) || active.isContentEditable)) return;
+  if (document.body.classList.contains("modal-open") || document.querySelector(".image-overlay")) return;
+  const inputs = Array.from(document.querySelectorAll('input[type="search"], [data-search-hotkey]'));
+  const target = inputs.find((el) => el.offsetParent !== null && !el.disabled);
+  if (!target) return;
+  event.preventDefault();
+  target.focus();
+  target.select();
+});
+
 /* 主体档案 6 种槽位的文案（gen 页 sticker 提示与主体页槽位共用） */
 const SLOT_LABELS = {
   character_sheet: "人物半身像＋三视图",

@@ -70,6 +70,7 @@ function updateGifRefCount() {
 function renderGifRefs() {
   const box = $("#gif-ref-list");
   box.innerHTML = "";
+  box.setAttribute("data-lb-group", "");
   if (!gifState.references.length) {
     const empty = document.createElement("div");
     empty.className = "ref-empty";
@@ -79,7 +80,7 @@ function renderGifRefs() {
   gifState.references.forEach((ref, index) => {
     const el = document.createElement("div");
     el.className = "ref-pick";
-    el.innerHTML = `${ref.url ? `<img src="${ref.url}" alt="">` : `<span class="ref-thumb-empty"></span>`}
+    el.innerHTML = `${ref.url ? `<img src="${ref.url}" alt="" data-lb-url="${escapeHtml(ref.url)}" data-lb-cap="${escapeHtml(ref.name || "")}">` : `<span class="ref-thumb-empty"></span>`}
       <span class="ref-name">${escapeHtml(ref.name || "参考图 " + (index + 1))}</span>
       <span class="badge">#${index + 1}</span>`;
     const img = el.querySelector("img");
@@ -87,7 +88,7 @@ function renderGifRefs() {
       img.title = "预览大图";
       img.addEventListener("click", (ev) => {
         ev.stopPropagation();
-        Media.showImageModal(ref.url, ref.name || "");
+        Media.showGalleryFrom(img);
       });
     }
     const del = document.createElement("button");
@@ -336,6 +337,7 @@ function renderGifResult(s) {
   // 多张（n>1）：全部产物进结果网格，点图弹层播动画、单独可下载
   const grid = $("#gif-result-grid");
   grid.innerHTML = "";
+  grid.setAttribute("data-lb-group", "");
   const urls = s.image_urls && s.image_urls.length
     ? s.image_urls
     : [s.gif_url || `/gifs/${encodeURIComponent(s.run_id)}/image`];
@@ -346,7 +348,9 @@ function renderGifResult(s) {
     img.src = imgUrl;
     img.alt = `GIF ${i + 1}`;
     img.title = "点击放大";
-    img.addEventListener("click", () => Media.showImageModal(imgUrl, s.run_id));
+    img.dataset.lbUrl = imgUrl;
+    img.dataset.lbCap = urls.length > 1 ? `${s.run_id} · ${i + 1}/${urls.length}` : s.run_id;
+    img.addEventListener("click", () => Media.showGalleryFrom(img));
     card.appendChild(img);
     const actions = document.createElement("div");
     actions.className = "image-actions";
@@ -414,6 +418,7 @@ async function loadGifRecent(page = gifState.recentPage) {
     for (const rec of items) {
       box.appendChild(buildGifRecentCard(rec));
     }
+    box.setAttribute("data-lb-group", ""); // 有图的卡片成一组，大图弹层里可左右切换
     refreshPager(box, "gif-recent-pager", {
       page: gifState.recentPage,
       pageSize: GIF_RECENT_PAGE_SIZE,
@@ -436,8 +441,9 @@ function buildGifRecentCard(rec) {
     img.loading = "lazy";
     img.alt = "";
     img.title = "点击播放动画";
-    img.addEventListener("click", () =>
-      Media.showImageModal(`/gifs/${encodeURIComponent(rec.run_id)}/image`, rec.run_id));
+    img.dataset.lbUrl = `/gifs/${encodeURIComponent(rec.run_id)}/image`;
+    img.dataset.lbCap = rec.prompt || rec.run_id;
+    img.addEventListener("click", () => Media.showGalleryFrom(img));
     card.appendChild(img);
   } else {
     card.insertAdjacentHTML(

@@ -241,13 +241,15 @@ function slotStatusText(slot) {
 function renderSubjectImageSlots() {
   const wrap = $("#subject-image-slots");
   wrap.innerHTML = "";
+  wrap.setAttribute("data-lb-group", "");
   for (const slot of state.subjectImages) {
     const card = document.createElement("div");
     card.className = "subject-image-slot";
     card.dataset.slotKind = slot.kind; // 供工具栏批量操作定位单个卡片
     const thumb = slot.thumb_url || slot.original_url;
+    const cap = `${SLOT_LABELS[slot.kind] || slot.kind} · ${slotStatusText(slot)}`;
     card.innerHTML = `
-      <div class="slot-thumb">${thumb ? `<img src="${thumb}?t=${Date.now()}" alt="${slot.kind}" loading="lazy">` : `<div class="image-placeholder slot-placeholder"><span>空</span></div>`}</div>
+      <div class="slot-thumb">${thumb ? `<img src="${thumb}?t=${Date.now()}" alt="${slot.kind}" loading="lazy" data-lb-url="${escapeHtml(slot.original_url || thumb)}" data-lb-cap="${escapeHtml(cap)}">` : `<div class="image-placeholder slot-placeholder"><span>空</span></div>`}</div>
       <div class="slot-body">
         <div class="slot-head"><strong>${SLOT_LABELS[slot.kind] || slot.kind}</strong>
           <span class="badge badge-${slot.status}">${slotStatusText(slot)}</span></div>
@@ -270,8 +272,7 @@ function renderSubjectImageSlots() {
     const thumbImg = card.querySelector(".slot-thumb img");
     if (thumbImg) {
       thumbImg.title = "点击预览大图";
-      thumbImg.addEventListener("click", () =>
-        Media.showImageModal(slot.original_url, `${SLOT_LABELS[slot.kind] || slot.kind} · ${slotStatusText(slot)}`));
+      thumbImg.addEventListener("click", () => Media.showGalleryFrom(thumbImg));
     }
     wrap.appendChild(card);
   }

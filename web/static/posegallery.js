@@ -34,7 +34,7 @@ const PoseGallery = (() => {
       '<div class="pose-line-tabs segmented"></div>' +
       '<div class="pose-toolbar-row">' +
       '<select class="pose-cat"></select>' +
-      '<input class="pose-q" type="search" placeholder="按动作名 / 编号 / 动作描述 搜索（中/日/编号均可）"></input>' +
+      '<input class="pose-q" type="search" placeholder="按动作名 / 编号 / 动作描述 搜索（中/日/编号均可，按 / 聚焦）"></input>' +
       "</div>" +
       "</div>" +
       '<div class="pose-grid image-grid"></div>' +
@@ -451,7 +451,17 @@ const PoseGallery = (() => {
       detailEl.querySelector(".gallery-detail-body").scrollTop = lastDetailScroll || 0;
       if (selectedAngle.thumb_url) {
         detailEl.querySelector(".pose-detail-img").addEventListener("click", function () {
-          Media.showImageModal(selectedAngle.full_url, p.number + " " + (p.title_zh || p.title) + "（" + p.title + "）");
+          const base = p.number + " " + (p.title_zh || p.title) + "（" + p.title + "）";
+          const angleItems = images.filter(function (im) { return im.full_url; });
+          const gallery = angleItems.map(function (im) {
+            return { url: im.full_url, cap: base + (im.angle_zh ? " · " + im.angle_zh : "") };
+          });
+          const idx = Math.max(0, angleItems.indexOf(selectedAngle));
+          const curCap = base + (selectedAngle.angle_zh ? " · " + selectedAngle.angle_zh : "");
+          Media.showImageModal(selectedAngle.full_url || selectedAngle.thumb_url, curCap, {
+            items: gallery.length ? gallery : null,
+            index: idx,
+          });
         });
       }
       const angleBox = detailEl.querySelector(".pose-angle-grid");

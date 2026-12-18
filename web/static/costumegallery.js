@@ -22,7 +22,7 @@ const CostumeGallery = (() => {
       '<div class="costume-src-tabs segmented"></div>' +
       '<div class="costume-cat-tabs segmented"></div>' +
       '<div class="costume-toolbar-row">' +
-      '<input class="costume-q" type="search" placeholder="按关键词 / id / 中文标签搜索（中/英/日文均可）">' +
+      '<input class="costume-q" type="search" placeholder="按关键词 / id / 中文标签搜索（中/英/日文均可，按 / 聚焦）">' +
       "</div>" +
       "</div>" +
       '<div class="costume-grid image-grid"></div>' +

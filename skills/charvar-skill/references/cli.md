@@ -183,29 +183,34 @@ mode 按输入自动分派（charvar 内部处理，调的人不用选）：
 
 ## charvar upscale comfyui / ffmpeg
 
-给一段**已有的视频**把短边放大到目标档位（默认 1080p）。两条后端：
+给一段**已有的视频**（短边 → 720p/1080p/4k）或一张**已有的图片**（长边 → 2k/4k）放大。
+媒体按输入文件魔数自动判别（mp4/mov/mpeg/webm = 视频；png/jpg/webp = 图片），
+`--target` 语义随媒体分线。两条后端：
 
 | 参数 | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| `input_path` | 位置参数 | — | 输入视频（mp4/mov/mpeg/webm，按魔数判容器） |
-| `--target` | str | `1080p` | 目标短边档位：`720p` / `1080p` / `4k`（4k = 短边 2160） |
-| `--workflow` | str | 设置页/兜底 `utility_seedvr2_3b_int8_upscale_video` | 仅 comfyui：SeedVR2 workflow 名（data/workflows/ 成对文件） |
+| `input_path` | 位置参数 | — | 输入视频或图片（按魔数判格式，不信后缀） |
+| `--target` | str | 视频 `1080p` / 图片 `2k`（设置页默认） | 视频：`720p`/`1080p`/`4k`（短边 2160）；图片：`2k`/`4k`（长边 2048/4096，内置 9 种画幅像素表） |
+| `--workflow` | str | 视频 `utility_seedvr2_3b_int8_upscale_video` / 图片 `utility_seedvr2_7b_int8_upscale_image_api`（设置页可覆写） | 仅 comfyui：SeedVR2 workflow 名（data/workflows/ 成对文件） |
+| `--seed` | int | 随机 15 位大种子 | 仅 comfyui 图片：显式采样 seed（非负，≤2^53-1）可复现；缺省 `[10^14,10^15)` 随机大种子（如 `286246136164436`） |
 | `--timeout` | float | 1800（comfyui） | 轮询超时秒数；超时时作业还在跑，manifest 保留可续查 |
 | `--poll-interval` | float | `5` | 轮询间隔秒数（comfyui） |
-| `--out` / `-o` | path | — | 另外落一份到这个路径（成片本体仍落 run 目录） |
+| `--out` / `-o` | path | — | 另外落一份到这个路径（成品本体仍落 run 目录） |
 | `--json` | flag | — | 结果以 JSON 输出到终端 |
 
 **要点：**
 
-- **源视频短边已 ≥ 目标档位 → 原样复制返回，不入队**（SeedVR2 是超分模型，
-  缩小/无增益重跑都不该发生）；ffmpeg 同规则。
-- comfyui 后端：视频先上传 ComfyUI input 目录，`file`/`multiplier`/`filename_prefix`
-  按 mapping.json 注入（multiplier = 目标短边/源短边，节点 id 一律来自 mapping）；
-  成片靠轮询 ComfyUI history 收（prompt_id 在 manifest.job.id）。
-- ffmpeg 后端：本机 lanczos 插值 + libx264 crf18 重编码，秒级出片；输出宽高按
-  multiplier 取偶。
-- 产物落 `data/generated/adhoc_upscale/{id}/`（original/ + thumbs/ 海报 + manifest），
-  网页「放大」页签同一条通路；settings「放大页默认」组存默认后端/档位。
+- **源已达标（视频短边 ≥ 目标短边 / 图片长边 ≥ 目标长边）→ 原样复制返回，不入队**
+  （SeedVR2 是超分模型，缩小/无增益重跑都不该发生）；ffmpeg 同规则。
+- comfyui 后端：输入先上传 ComfyUI input 目录（视频 `upload_video` 注入 `file`，
+  图片 `upload_image` 注入 `image`），`multiplier`/`filename_prefix`（图片另有 `seed`）
+  按 mapping.json 注入（视频 multiplier = 目标短边/源短边；图片 = 目标长边/源长边，
+  节点 id 一律来自 mapping）；成品靠轮询 ComfyUI history 收（prompt_id 在 manifest.job.id）。
+- ffmpeg 后端：视频 = lanczos + libx264 crf18 重编码，输出宽高取偶；图片 = lanczos
+  单帧 PNG 无损（保留 alpha），长边精确落 2048/4096。
+- 产物落 `data/generated/adhoc_upscale/{id}/`（视频 run_id `ups_` / 图片 `upi_`；
+  original/ 成品 + thumbs/ 海报或 WebP 缩略图 + manifest），网页「放大」页签（视频/图片
+  分段切换）同一条通路；settings「放大页默认」组存默认后端、视频/图片档位与 workflow。
 
 ## charvar tts openrouter
 

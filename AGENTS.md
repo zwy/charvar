@@ -40,7 +40,7 @@ styling=锚脸+发型+服装（section 随条目存，锚定分句 `face`/`face_
 - 网页的参考图只认三种来源：上传暂存（`/adhoc/references`）、主体档案里已就绪的档案图、图片页「最近生成」的原图（spec 带 `run_id`；run_id 过该模块自己的严格正则，文件名由服务端从该 run 的 `original/` 目录按落盘布局定 —— 浏览器永远不给路径）。**不接受任意路径** —— 那是把文件读权限开给了浏览器。
 - 本项目外的项目/其他 agent 也调它；参数名与输出格式是对外契约，改动要兼容。
 - **库组合**：图片页五种生图模式（自由生图 = 平铺参考图手写锚定句；单主体动作/双主体动作/人脸动作/换装 = 固定槽位 → `POST /adhoc/compose`，`adhocflow.js` + `charvar/adhoc_compose.py`）。拼装**只做编排**，文案一律来自 `pose_prompt.build_prompt` / `build_costume_prompt`（与 CLI 同源，别在拼装层另造锚定句）；约束与同步细则见 `docs/图片页库组合.md`。
-- **放大**：`charvar upscale` CLI + 「放大」页签（`/ui/upscale`，`charvar/adhoc_upscale.py`）：视频短边放大到目标档位（SeedVR2 超分 / FFmpeg 插值），同构 adhoc（不落 runs 表）；见 `docs/视频放大.md`。
+- **放大**：`charvar upscale` CLI + 「放大」页签（`charvar/adhoc_upscale.py`）：视频短边 / 图片长边放大（SeedVR2 / FFmpeg，2K/4K 画幅表），不落 runs 表；见 `docs/视频放大.md`、`docs/图片放大.md`。
 
 ### 视频
 

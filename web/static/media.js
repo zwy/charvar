@@ -148,6 +148,7 @@ const Media = {
     const grid = $("#result-images");
     if (!grid || !data) return;
     grid.innerHTML = "";
+    grid.setAttribute("data-lb-group", "");
     if (data.contact_sheet) {
       const card = document.createElement("div");
       card.className = "image-card sheet-card";
@@ -174,9 +175,11 @@ const Media = {
           actionsHtml;
       }
       if (imageSrc) {
-        card.innerHTML = `<img src="${imageSrc}" alt="${item.variant_id || `图片 ${item.item_index}`}" loading="lazy"><div class="image-meta"><strong>#${String(item.item_index).padStart(3, "0")}</strong><span>${item.variant_id}</span></div><div class="image-actions">${actionsHtml}</div>`;
-        card.querySelector("img").addEventListener("click", () =>
-          this.showImageModal(item.original_url || item.primary_url, item.variant_id));
+        const fullUrl = item.original_url || item.primary_url;
+        const cap = `#${String(item.item_index).padStart(3, "0")} ${item.variant_id || ""}`.trim();
+        card.innerHTML = `<img src="${imageSrc}" alt="${item.variant_id || `图片 ${item.item_index}`}" loading="lazy" data-lb-url="${escapeHtml(fullUrl || "")}" data-lb-cap="${escapeHtml(cap)}"><div class="image-meta"><strong>#${String(item.item_index).padStart(3, "0")}</strong><span>${item.variant_id}</span></div><div class="image-actions">${actionsHtml}</div>`;
+        card.querySelector("img").addEventListener("click", (ev) =>
+          this.showGalleryFrom(ev.currentTarget));
       } else {
         card.innerHTML = `<div class="image-placeholder"><strong>#${String(item.item_index).padStart(3, "0")}</strong><span>${item.variant_id}</span><span>${item.status}</span></div><div class="image-actions">${actionsHtml}</div>`;
       }
@@ -185,6 +188,7 @@ const Media = {
         labeledBtn.addEventListener("click", () =>
           this.showImageModal(item.labeled_url, `#${String(item.item_index).padStart(3, "0")} ${item.variant_id} · 贴字`));
       }
+      // labeled 按钮打开贴字原图（不进结果墙那组；组里只有原图/贴字混在一起会串）
       const viewBtn = card.querySelector("[data-prompt-view]");
       if (viewBtn) {
         viewBtn.addEventListener("click", () =>
@@ -244,13 +248,19 @@ const Media = {
     }
   },
 
+  /* 弹层可能叠开（如选图里再确认）：按剩余的 .image-overlay 数量同步 body.modal-open，
+     不能在关一层时无条件摘掉（底下那层还开着）。 */
+  syncModalOpen() {
+    document.body.classList.toggle("modal-open", !!document.querySelector(".image-overlay"));
+  },
+
   /* 通用弹层：标题 + 自定义内容（Esc / 点遮罩 / 关闭按钮退出）。build(body, close)。 */
   showPanelModal(title, build) {
     const overlay = document.createElement("div");
     const close = () => {
       document.removeEventListener("keydown", handleKey);
-      document.body.classList.remove("modal-open");
       overlay.remove();
+      Media.syncModalOpen();
     };
     const handleKey = (event) => {
       if (event.key === "Escape") close();
@@ -292,34 +302,96 @@ const Media = {
     });
   },
 
-  showImageModal(url, caption) {
+  /* 大图弹层。第三个参数 { items, index } 传整组（[{ url, cap }]）时组内左右切换
+     （按钮 / 键盘 ←→ 循环，带 1 / N 计数与预取）；不传即单图（旧调用兼容）。Esc / 点遮罩 / 关闭钮退出。 */
+  showImageModal(url, caption, { items = null, index = 0 } = {}) {
     if (!url) return;
+    let gallery = null;
+    let cur = 0;
+    if (Array.isArray(items)) {
+      gallery = items
+        .map((it) => ({ url: it && it.url, cap: (it && (it.cap ?? it.caption)) || "" }))
+        .filter((it) => it.url);
+      const found = gallery.findIndex((it) => it.url === url);
+      if (found >= 0) cur = found;
+      else if (!gallery.length) gallery = null;
+      else {
+        // 点开的图不在组里（比如传了缩略图而组里是原图）：保留它做首项，眼前这张不许换掉
+        gallery = [{ url, cap: caption || "" }, ...gallery];
+        cur = 0;
+      }
+    }
+    if (!gallery) gallery = [{ url, cap: caption || "" }];
+    const multi = gallery.length > 1;
     const overlay = document.createElement("div");
     const close = () => {
       document.removeEventListener("keydown", handleKey);
-      document.body.classList.remove("modal-open");
       overlay.remove();
+      Media.syncModalOpen();
+    };
+    const paint = () => {
+      const it = gallery[cur];
+      img.src = it.url;
+      pre.textContent = it.cap || "";
+      pre.hidden = !it.cap;
+      if (countEl) countEl.textContent = `${cur + 1} / ${gallery.length}`;
+      if (multi) {
+        // 预取相邻两张，翻页不用等加载
+        [cur - 1, cur + 1].forEach((n) => {
+          const neighbor = gallery[(n + gallery.length) % gallery.length];
+          if (neighbor) new Image().src = neighbor.url;
+        });
+      }
+    };
+    const step = (delta) => {
+      if (!multi) return;
+      cur = (cur + delta + gallery.length) % gallery.length;
+      paint();
     };
     const handleKey = (event) => {
-      if (event.key === "Escape") close();
+      if (event.key === "Escape") { close(); return; }
+      if (!multi) return;
+      if (event.key === "ArrowLeft") { event.preventDefault(); step(-1); }
+      else if (event.key === "ArrowRight") { event.preventDefault(); step(1); }
     };
     overlay.className = "image-overlay";
     overlay.setAttribute("role", "dialog");
     overlay.setAttribute("aria-modal", "true");
-    // 与 showPanelModal 同一骨架：modal-head（关闭钮靠右）+ modal-body（图片 + 可选图注）
-    overlay.innerHTML = `<div class="image-modal"><div class="modal-head"><strong></strong><button class="btn-icon" data-close title="关闭" aria-label="关闭">${icon("x")}</button></div><div class="modal-body"><img alt="生成结果"></div></div>`;
-    if (caption) {
-      const pre = document.createElement("pre");
-      pre.textContent = caption;
-      overlay.querySelector(".modal-body").appendChild(pre);
-    }
-    overlay.querySelector(".modal-body img").src = url;
+    // 与 showPanelModal 同一骨架：modal-head（右上是组切换计数 + 关闭钮）+ modal-body（图片 + 可选图注）
+    overlay.innerHTML =
+      `<div class="image-modal"><div class="modal-head"><strong></strong><div class="modal-head-tools">` +
+      (multi
+        ? `<button class="btn-icon" data-nav="prev" title="上一张（←）" aria-label="上一张">${icon("chevron-left")}</button>` +
+          `<span class="modal-count"></span>` +
+          `<button class="btn-icon" data-nav="next" title="下一张（→）" aria-label="下一张">${icon("chevron-right")}</button>`
+        : "") +
+      `<button class="btn-icon" data-close title="关闭" aria-label="关闭">${icon("x")}</button></div></div>` +
+      `<div class="modal-body"><img alt="生成结果"><pre hidden></pre></div></div>`;
+    const img = overlay.querySelector(".modal-body img");
+    const pre = overlay.querySelector(".modal-body pre");
+    const countEl = overlay.querySelector(".modal-count");
+    const prevBtn = overlay.querySelector('[data-nav="prev"]');
+    const nextBtn = overlay.querySelector('[data-nav="next"]');
+    if (prevBtn) prevBtn.addEventListener("click", () => step(-1));
+    if (nextBtn) nextBtn.addEventListener("click", () => step(1));
+    paint();
     overlay.querySelector("[data-close]").addEventListener("click", close);
     overlay.addEventListener("click", (event) => { if (event.target === overlay) close(); });
     document.addEventListener("keydown", handleKey);
     document.body.classList.add("modal-open");
     document.body.appendChild(overlay);
     overlay.querySelector("[data-close]")?.focus();
+  },
+
+  /* 组内浏览入口：容器标 [data-lb-group]，其中带 [data-lb-url] 的元素按 DOM 顺序成组，
+     图注取 data-lb-cap（可选）；点谁停在谁。 */
+  showGalleryFrom(el) {
+    if (!el) return;
+    const box = el.closest("[data-lb-group]") || document;
+    const nodes = Array.from(box.querySelectorAll("[data-lb-url]")).filter((n) => n.dataset.lbUrl);
+    const items = nodes.map((n) => ({ url: n.dataset.lbUrl, cap: n.dataset.lbCap || "" }));
+    const index = Math.max(0, nodes.indexOf(el));
+    this.showImageModal(el.dataset.lbUrl, el.dataset.lbCap || "", { items, index });
   },
 
   /* 统一确认弹层（Promise<boolean>）：确认 = true；取消 / Esc / 点遮罩 / 关闭钮 = false。
@@ -332,8 +404,8 @@ const Media = {
         if (settled) return;
         settled = true;
         document.removeEventListener("keydown", handleKey);
-        document.body.classList.remove("modal-open");
         overlay.remove();
+        Media.syncModalOpen();
         resolve(value);
       };
       const handleKey = (event) => { if (event.key === "Escape") settle(false); };

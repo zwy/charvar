@@ -143,6 +143,7 @@ async function applyAdhocPanel() {
 function renderAdhocRefs() {
   const box = $("#adhoc-ref-list");
   box.innerHTML = "";
+  box.setAttribute("data-lb-group", "");
   if (!adhocState.references.length) {
     // 空态：虚线占位框，跟预设页的参考图区一致
     const empty = document.createElement("div");
@@ -153,7 +154,7 @@ function renderAdhocRefs() {
   adhocState.references.forEach((ref, index) => {
     const el = document.createElement("div");
     el.className = "ref-pick";
-    el.innerHTML = `${ref.url ? `<img src="${ref.url}" alt="">` : `<span class="ref-thumb-empty"></span>`}
+    el.innerHTML = `${ref.url ? `<img src="${ref.url}" alt="" data-lb-url="${escapeHtml(ref.url)}" data-lb-cap="${escapeHtml(ref.name || "")}">` : `<span class="ref-thumb-empty"></span>`}
       <span class="ref-name">${escapeHtml(ref.name || `参考图 ${index + 1}`)}</span>
       <span class="badge">#${index + 1}</span>`;
     const img = el.querySelector("img");
@@ -161,7 +162,7 @@ function renderAdhocRefs() {
       img.title = "预览大图";
       img.addEventListener("click", (ev) => {
         ev.stopPropagation();
-        Media.showImageModal(ref.url, ref.name || "");
+        Media.showGalleryFrom(img);
       });
     }
     const del = document.createElement("button");
@@ -574,16 +575,19 @@ async function loadAdhocRecent(page = adhocRecentState.page) {
       }
       return;
     }
+    // 整页有图的卡片成一组，大图弹层里可左右切换（[data-lb-group] 由 Media.showGalleryFrom 读取）
+    box.setAttribute("data-lb-group", "");
     for (const rec of items) {
       const card = document.createElement("div");
       card.className = "image-card";
       // 只有真落了产物才有图；入队未完成与失败画占位，不取不存在的图
       if (rec.has_image) {
-        card.innerHTML = `<img src="/adhoc/${encodeURIComponent(rec.run_id)}/thumb" alt="" loading="lazy">`;
+        const imgUrl = `/adhoc/${encodeURIComponent(rec.run_id)}/image`;
+        const thumbSrc = `/adhoc/${encodeURIComponent(rec.run_id)}/thumb`;
+        card.innerHTML = `<img src="${thumbSrc}" alt="" loading="lazy" data-lb-url="${escapeHtml(imgUrl)}" data-lb-cap="${escapeHtml(rec.prompt || "")}">`;
         const thumb = card.querySelector("img");
         thumb.title = "点击预览大图";
-        thumb.addEventListener("click", () =>
-          Media.showImageModal(`/adhoc/${encodeURIComponent(rec.run_id)}/image`, rec.prompt || ""));
+        thumb.addEventListener("click", () => Media.showGalleryFrom(thumb));
       } else {
         const label = rec.status === "error" ? "失败" : "已入队";
         card.innerHTML = `<div class="image-placeholder">${label}</div>`;
@@ -613,8 +617,11 @@ async function loadAdhocRecent(page = adhocRecentState.page) {
         openBtn.title = "查看大图";
         openBtn.setAttribute("aria-label", "查看大图");
         openBtn.innerHTML = icon("eye");
-        openBtn.addEventListener("click", () =>
-          Media.showImageModal(`/adhoc/${encodeURIComponent(rec.run_id)}/image`, rec.prompt || ""));
+        openBtn.addEventListener("click", () => {
+          const thumb = card.querySelector("img[data-lb-url]");
+          if (thumb) Media.showGalleryFrom(thumb);
+          else Media.showImageModal(`/adhoc/${encodeURIComponent(rec.run_id)}/image`, rec.prompt || "");
+        });
         actions.appendChild(openBtn);
         const dlBtn = document.createElement("button");
         dlBtn.className = "btn-icon";

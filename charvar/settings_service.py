@@ -19,9 +19,10 @@ IMAGE_KIND_KEYS = ("character_sheet", "headshot", "portrait", "front", "side", "
 _DEFAULT_WORKFLOW_T2I = "image_qwen_image_2_1_turbo_t2i_easy_api"
 _DEFAULT_WORKFLOW_EDIT = "image_qwen_image_2_1_turbo_image_edit_easy_api"
 
-# 「放大」页偏好兜底（设置页没配时用；真源在 adhoc_upscale._TARGET_SHORT 同值）
+# 「放大」页偏好兜底（设置页没配时用；真源在 adhoc_upscale._TARGET_SHORT / IMAGE_TARGET_SIZES 同值）
 _UPS_DEFAULT_BACKEND = "comfyui"
 _UPS_DEFAULT_TARGET = "1080p"
+_UPS_DEFAULT_IMAGE_TARGET = "2k"
 
 
 class ImageSize(BaseModel):
@@ -156,17 +157,22 @@ class OpenRouterGifSettings(BaseModel):
 
 
 class UpscaleSettings(BaseModel):
-    """「放大」页（视频放大）默认偏好：请求显式 > 这里 > 兜底。
+    """「放大」页（视频/图片放大）默认偏好：请求显式 > 这里 > 兜底。
 
-    - backend: comfyui(SeedVR2 画质修复) / ffmpeg(快速插值)；
-    - target: 输出短边档位 720p/1080p/4k（默认 1080p）；
-    - workflow: ComfyUI 放大 workflow 名（成对文件在 data/workflows/），
-      空 = adhoc_upscale 兜底 utility_seedvr2_3b_int8_upscale_video。
+    - backend: comfyui(SeedVR2 画质修复) / ffmpeg(快速插值)，视频/图片共用；
+    - target: 视频输出短边档位 720p/1080p/4k（默认 1080p）；
+    - workflow: 视频 ComfyUI 放大 workflow 名，空 = 兜底
+      utility_seedvr2_3b_int8_upscale_video；
+    - image_target: 图片输出长边档位 2k/4k（默认 2k）；
+    - image_workflow: 图片 ComfyUI 放大 workflow 名，空 = 兜底
+      utility_seedvr2_7b_int8_upscale_image_api。
     """
 
     backend: str = _UPS_DEFAULT_BACKEND
     target: str = _UPS_DEFAULT_TARGET
     workflow: str = ""
+    image_target: str = _UPS_DEFAULT_IMAGE_TARGET
+    image_workflow: str = ""
 
 
 class AppSettings(BaseModel):

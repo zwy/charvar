@@ -419,6 +419,7 @@ td .caption { color: var(--muted); }
 .video-result { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
 /* 视频：结果播放器与历史卡片里的内联视频统一宽度 */
 #video-result-player { width: 100%; max-width: 480px; background: #000; border-radius: var(--radius-panel, 8px); }
+#ups-result-image { display: block; max-width: 100%; max-height: 70vh; width: auto; height: auto; border-radius: var(--radius-panel, 8px); border: 1px solid var(--line); background: #f4f6f9; }
 .video-card video { width: 100%; display: block; }
 .video-card .image-placeholder { min-height: 120px; display: flex; align-items: center; justify-content: center; }
 
@@ -452,6 +453,9 @@ td .caption { color: var(--muted); }
 .image-overlay { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(14,19,26,0.62); padding: 20px; z-index: 100; overflow: auto; }
 .image-modal { max-width: min(1000px, 90vw); max-height: 90vh; overflow: auto; background: #fff; border-radius: var(--radius-card); padding: var(--sp-4); }
 .modal-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+/* 大图弹层右上角：组内切换（‹ 计数 ›）+ 关闭钮，同一行靠右 */
+.modal-head-tools { display: flex; align-items: center; gap: var(--sp-2); flex: none; }
+.modal-count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .modal-body { display: flex; flex-direction: column; gap: var(--sp-3); overflow: auto; max-height: 78vh; }
 /* 弹层里直接放置的 chip 按钮（如「复制全文」）不随 flex 拉伸成通栏 */
 .modal-body > button { align-self: flex-start; }

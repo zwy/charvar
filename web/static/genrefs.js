@@ -42,6 +42,7 @@ const GenRefs = (() => {
     const box = $("#gen-ref-list");
     if (!box) return;
     box.innerHTML = "";
+    box.setAttribute("data-lb-group", "");
     if (!state.references.length) {
       // 空态：虚线占位框，别让整块区空着看不出是干什么的
       const empty = document.createElement("div");
@@ -52,7 +53,7 @@ const GenRefs = (() => {
     state.references.forEach((ref, index) => {
       const el = document.createElement("div");
       el.className = "ref-pick active";
-      el.innerHTML = `${ref.url ? `<img src="${ref.url}" alt="">` : `<span class="ref-thumb-empty"></span>`}
+      el.innerHTML = `${ref.url ? `<img src="${ref.url}" alt="" data-lb-url="${escapeHtml(ref.url)}" data-lb-cap="${escapeHtml(ref.name || "")}">` : `<span class="ref-thumb-empty"></span>`}
         <span class="ref-name">${escapeHtml(ref.name || `参考图 ${index + 1}`)}</span>
         <span class="badge">#${index + 1}</span>`;
       const img = el.querySelector("img");
@@ -60,7 +61,7 @@ const GenRefs = (() => {
         img.title = "预览大图";
         img.addEventListener("click", (ev) => {
           ev.stopPropagation();
-          Media.showImageModal(ref.url, ref.name || "");
+          Media.showGalleryFrom(img);
         });
       }
       // 分工标签：LLM 锚定句按它决定这张图管哪一摊
