@@ -375,17 +375,30 @@ def _fetch_and_cache_models(cache_path: Path, api_key: str | None, base_url: str
     return data
 
 
-def model_choices() -> list[dict[str, str]]:
-    """模型清单精简成 ``[{id, name}]``，供设置页下拉。"""
+def model_choices() -> list[dict[str, Any]]:
+    """模型清单精简成 ``[{id, name, backgrounds, output_formats}]``，供设置页下拉/CLI 展示。
+
+    ``backgrounds`` / ``output_formats`` 是清单声明的枚举（没声明为空列表）——
+    透明背景贴纸选型靠它过滤（``background`` 含 ``transparent`` 的模型才出无背景图）。
+    """
     data = list_models()
-    out: list[dict[str, str]] = []
+    out: list[dict[str, Any]] = []
     for item in data.get("data") or []:
         if not isinstance(item, dict):
             continue
         model_id = str(item.get("id") or "").strip()
         if not model_id:
             continue
-        out.append({"id": model_id, "name": str(item.get("name") or model_id)})
+        params = item.get("supported_parameters")
+        params = params if isinstance(params, dict) else {}
+        out.append(
+            {
+                "id": model_id,
+                "name": str(item.get("name") or model_id),
+                "backgrounds": list(_enum_values(params, "background")),
+                "output_formats": list(_enum_values(params, "output_format")),
+            }
+        )
     # 上游清单顺序没有规律（多 provider 混排），下拉/CLI 展示统一按 id 排序
     out.sort(key=lambda m: (m["id"].lower(), m["name"].lower()))
     return out
@@ -444,6 +457,8 @@ class ModelCapabilities:
         aspect_ratios:  可用的 aspect_ratio 枚举值（未知则空）。
         resolutions:    可用的 resolution 枚举值（未知则空）。
         qualities:      可用的 quality 枚举值（未知则空）。
+        backgrounds:    可用的 background 枚举值（auto/transparent/opaque；未知则空）。
+        output_formats: 可用的 output_format 枚举值（png/jpeg/webp/gif/svg；未知则空）。
         supports_refs:  是否支持参考图输入。
     """
 
@@ -454,6 +469,8 @@ class ModelCapabilities:
     aspect_ratios: tuple[str, ...] = ()
     resolutions: tuple[str, ...] = ()
     qualities: tuple[str, ...] = ()
+    backgrounds: tuple[str, ...] = ()
+    output_formats: tuple[str, ...] = ()
     supports_refs: bool = True
 
     def supports(self, name: str) -> bool:
@@ -504,6 +521,8 @@ def model_capabilities(model_id: str) -> ModelCapabilities:
         aspect_ratios=_enum_values(params, "aspect_ratio") or tuple(cached.get("aspect_ratios") or ()),
         resolutions=_enum_values(params, "resolution") or tuple(cached.get("resolutions") or ()),
         qualities=_enum_values(params, "quality") or tuple(cached.get("qualities") or ()),
+        backgrounds=_enum_values(params, "background") or tuple(cached.get("backgrounds") or ()),
+        output_formats=_enum_values(params, "output_format") or tuple(cached.get("output_formats") or ()),
         supports_refs=supports_refs,
     )
 
@@ -557,6 +576,12 @@ def _rejected_parameter(message: str) -> str | None:
     match = re.search(r"\bsize\b[^.]*is not supported", low)
     if match:
         return "size"
+    # "transparent background is not supported for gif" / "output_format ... not supported"
+    match = re.search(
+        r"\b(background|output_format)\b[^.]{0,60}?(?:not supported|unsupported|not available)", low
+    )
+    if match:
+        return match.group(1)
     match = re.search(r"(\w+)\s*:\s*not supported", low)
     if match:
         return match.group(1)
@@ -673,6 +698,8 @@ def build_generate_body(
     aspect_ratio: str | None = None,
     resolution: str | None = None,
     quality: str | None = None,
+    background: str | None = None,
+    output_format: str | None = None,
 ) -> dict[str, Any]:
     """组装 ``POST /api/v1/images`` 的请求体。
 
@@ -732,6 +759,25 @@ def build_generate_body(
     provider_quality = _provider_quality(quality, caps)
     if provider_quality:
         body["quality"] = provider_quality
+    provider_bg = _provider_background(background, caps)
+    provider_fmt = _provider_output_format(output_format, caps)
+    if provider_bg == "transparent":
+        # 透明背景必须配带 alpha 通道的格式：显式给 jpeg 直接拦（白扣一次提交）；
+        # 没给格式时按模型枚举自动挑 png → webp，模型没声明 output_format 就不发
+        if provider_fmt in ("jpeg", "jpg"):
+            raise OpenRouterParamError(
+                "background=transparent 不支持 jpeg 输出格式（jpeg 没有透明通道，请用 png 或 webp）"
+            )
+        if provider_fmt is None and caps.output_formats:
+            lowered = {f.lower(): f for f in caps.output_formats}
+            for candidate in ("png", "webp"):
+                if candidate in lowered:
+                    provider_fmt = candidate
+                    break
+    if provider_bg:
+        body["background"] = provider_bg
+    if provider_fmt:
+        body["output_format"] = provider_fmt
     return body
 
 
@@ -778,6 +824,59 @@ def _provider_quality(quality: str | None, caps: ModelCapabilities) -> str | Non
         return None
     if "quality" not in caps.declared:
         return None
+    return value
+
+
+def _provider_background(background: str | None, caps: ModelCapabilities) -> str | None:
+    """背景处理（auto/transparent/opaque）：空/auto = 不发；显式给但模型不支持 → 报错。
+
+    与 quality 的「静默不发」不同：用户显式要 transparent 是要出无背景图，静默丢掉
+    会悄悄返回一张不透明图，比报错更糟。清单完全没声明（未知模型）放行，provider
+    拒收时走 _post_generate 降级并记探测缓存。
+    """
+    if not background:
+        return None
+    value = str(background).strip().lower()
+    if not value or value == "auto":
+        return None
+    if "background" in caps.rejected:
+        raise OpenRouterParamError(
+            f"模型 {caps.model_id} 的 provider 曾拒绝 background 参数（已记探测缓存）"
+        )
+    if caps.declared and "background" not in caps.declared:
+        raise OpenRouterParamError(f"模型 {caps.model_id} 不支持 background（清单未声明）")
+    if caps.backgrounds:
+        for allowed in caps.backgrounds:
+            if allowed.lower() == value:
+                return allowed.lower()
+        raise OpenRouterParamError(
+            f"模型 {caps.model_id} 的 background 只支持 {'/'.join(caps.backgrounds)}，收到：{value}"
+        )
+    return value
+
+
+def _provider_output_format(output_format: str | None, caps: ModelCapabilities) -> str | None:
+    """输出格式（png/jpeg/webp/gif/svg）：空/auto = 不发；显式给但模型不支持 → 报错。"""
+    if not output_format:
+        return None
+    value = str(output_format).strip().lower()
+    if not value or value == "auto":
+        return None
+    if value == "jpg":
+        value = "jpeg"
+    if "output_format" in caps.rejected:
+        raise OpenRouterParamError(
+            f"模型 {caps.model_id} 的 provider 曾拒绝 output_format 参数（已记探测缓存）"
+        )
+    if caps.declared and "output_format" not in caps.declared:
+        raise OpenRouterParamError(f"模型 {caps.model_id} 不支持 output_format（清单未声明）")
+    if caps.output_formats:
+        for allowed in caps.output_formats:
+            if allowed.lower() == value:
+                return allowed.lower()
+        raise OpenRouterParamError(
+            f"模型 {caps.model_id} 的 output_format 只支持 {'/'.join(caps.output_formats)}，收到：{value}"
+        )
     return value
 
 
@@ -840,6 +939,8 @@ def generate_image(
     aspect_ratio: str | None = None,
     resolution: str | None = None,
     quality: str | None = None,
+    background: str | None = None,
+    output_format: str | None = None,
 ) -> GenerateImageResult:
     """调 OpenRouter ``POST /api/v1/images`` 生成一张图。
 
@@ -855,6 +956,8 @@ def generate_image(
         aspect_ratio: 比例（降级重试时用）。
         resolution: 分辨率档（只有模型声明支持才发）。
         quality: 质量档（只有模型声明支持才发）。
+        background: 背景处理 auto/transparent/opaque（模型声明才发；transparent 出无背景图）。
+        output_format: 输出格式 png/jpeg/webp/gif/svg（模型声明才发；透明背景自动选 png/webp）。
 
     Raises:
         OpenRouterParamError: 参数缺失 / 非法。
@@ -883,6 +986,8 @@ def generate_image(
         aspect_ratio=aspect_ratio,
         resolution=resolution,
         quality=quality,
+        background=background,
+        output_format=output_format,
     )
 
     payload, body = _post_generate(

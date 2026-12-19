@@ -250,3 +250,34 @@ def test_gif_generate_degrades_rejected_frame_param(env, restore_factory):
     )
     assert calls["n"] == 2  # 第一次带 frame_count 被拒，摘掉重试成功
     assert "frame_count" not in outcome.request_body
+
+
+def test_gif_generate_degrades_rejected_transparent_background(env, restore_factory):
+    """transparent 背景对 gif 被 provider 拒收 → 摘掉 background 重试一次。"""
+    b64 = base64.b64encode(GIF_BYTES).decode("ascii")
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        body = json.loads(request.content)
+        if "background" in body:
+            return httpx.Response(
+                400,
+                json={"error": {"message": "transparent background is not supported for gif"}},
+            )
+        return httpx.Response(
+            200,
+            json={
+                "created": 1,
+                "data": [{"b64_json": b64, "media_type": "image/gif"}],
+                "usage": {"cost": 0.05},
+            },
+        )
+
+    _install(env, handler)
+    outcome = openrouter_image.generate_gif(
+        prompt="x", model="openai/gpt-image-2.6-flare", background="transparent"
+    )
+    assert calls["n"] == 2
+    assert "background" not in outcome.request_body
+

@@ -94,7 +94,8 @@ data/generated/adhoc_gif/{gif_时间戳_uuid8}/
 - 缩略图是首帧静态 WebP；**点卡片弹层播原图**（`Media.showImageModal` 指向
   `/gifs/{id}/image`，`<img src=.gif>` 浏览器原生循环动画）——别把列表卡片直接指原图
   （多张动画 gif 同时播会卡）。
-- 模型切换 → 画幅/质量下拉按目录枚举重填（空 = 不发送）；`fillGifParamEnums`。
+- 模型切换 → 画幅/质量/背景下拉按目录枚举重填（空 = 不发送）；`fillGifParamEnums`。
+  下拉选项带中文说明（如 `transparent（透明/无背景）`）。
 - 三处同步注册：`gif.html` + `_PAGE_ROUTES`（`/ui/gif`）+ `nav.js` NAV_PAGES；
   `tests/test_web_pages.py` 的 needle 保证。
 - 设置页「OpenRouter GIF」组：`settings.html` card + `settings.js`
@@ -104,7 +105,7 @@ data/generated/adhoc_gif/{gif_时间戳_uuid8}/
 
 - `charvar gif openrouter --prompt … [--frames|--frame-ms|--aspect-ratio|--background|--images|--quality|--seed|--ref ×] [--timeout 300] [--out] [--json]`
   （`--images` n>1 时多张落盘；`--out` 只落到第一张，全部产物路径看输出或 manifest）
-- `charvar gif models [--refresh] [--json]`（列 output_format 含 gif 的模型）
+- `charvar gif models [--refresh] [--json]`（列 output_format 含 gif 的模型与 background 枚举）
 
 ## 测试
 

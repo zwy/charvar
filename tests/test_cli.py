@@ -193,6 +193,65 @@ def test_models_command_handles_fetch_error(monkeypatch):
     assert "模型清单" in _stderr(result)
 
 
+def test_models_command_transparent_filter(monkeypatch):
+    models = [
+        {"id": "m/plain", "name": "Plain", "backgrounds": [], "output_formats": []},
+        {
+            "id": "openai/gpt-image-2.6-flare",
+            "name": "Flare",
+            "backgrounds": ["auto", "transparent", "opaque"],
+            "output_formats": ["png", "jpeg", "webp", "gif"],
+        },
+    ]
+    monkeypatch.setattr(openrouter_image, "model_choices", lambda: models)
+    result = runner.invoke(cli.app, ["image", "models", "--transparent", "--json"])
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert [m["id"] for m in data] == ["openai/gpt-image-2.6-flare"]
+    text_result = runner.invoke(cli.app, ["image", "models"])
+    assert "background: auto, transparent, opaque" in text_result.stdout
+
+
+def test_image_openrouter_passes_background_and_output_format(monkeypatch, tmp_path):
+    """CLI --background/--output-format 透传到 AdhocRequest。"""
+    monkeypatch.setenv("CHARVAR_DATA_DIR", str(tmp_path))
+    import charvar.adhoc as adhoc_service
+
+    captured = {}
+
+    def fake_generate(req):
+        captured["req"] = req
+        return _fake_result(provider="openrouter")
+
+    monkeypatch.setattr(adhoc_service, "generate", fake_generate)
+    result = runner.invoke(
+        cli.app,
+        [
+            "image", "openrouter", "--prompt", "sticker cat",
+            "--background", "transparent", "--output-format", "png",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    req = captured["req"]
+    assert req.background == "transparent"
+    assert req.output_format == "png"
+
+
+def test_gif_models_prints_background_enum(monkeypatch):
+    entry = {
+        "id": "openai/gpt-image-2.6-flare",
+        "name": "Flare",
+        "supported_parameters": {
+            "output_format": {"type": "enum", "values": ["png", "gif"]},
+            "background": {"type": "enum", "values": ["auto", "transparent", "opaque"]},
+        },
+    }
+    monkeypatch.setattr(openrouter_image, "list_gif_models", lambda **kw: [entry])
+    result = runner.invoke(cli.app, ["gif", "models"])
+    assert result.exit_code == 0, result.output
+    assert "background：auto, transparent, opaque" in result.stdout
+
+
 # ---------- 入口 ----------
 
 def test_main_entry_point_exists():

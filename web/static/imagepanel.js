@@ -112,7 +112,47 @@ const ImagePanel = (() => {
         .join("");
       qSelect.value = "";
       $id("quality-field").hidden = qualities.length === 0;
+      const backgrounds = (caps && caps.backgrounds) || [];
+      const bgSelect = $id("background");
+      const bgLabels = {
+        auto: "auto（不发送）",
+        transparent: "transparent（透明/无背景）",
+        opaque: "opaque（不透明）",
+      };
+      bgSelect.innerHTML = [`<option value="">不发送（模型默认）</option>`]
+        .concat(backgrounds.map((b) => `<option value="${escapeHtml(b)}">${escapeHtml(bgLabels[b] || b)}</option>`))
+        .join("");
+      bgSelect.value = "";
+      $id("background-field").hidden = backgrounds.length === 0;
+      const formats = (caps && caps.output_formats) || [];
+      const fmtSelect = $id("output-format");
+      fmtSelect.innerHTML = [`<option value="">不发送（模型默认）</option>`]
+        .concat(formats.map((f) => `<option value="${escapeHtml(f)}">${escapeHtml(f)}</option>`))
+        .join("");
+      fmtSelect.value = "";
+      $id("output-format-field").hidden = formats.length === 0;
+      syncAlphaFormatConstraint();
       cfg.onRender();
+    }
+
+    /* 透明背景必须有 alpha 通道：transparent 时禁用 jpeg（选着 jpeg 就自动换成 png/webp） */
+    function syncAlphaFormatConstraint() {
+      const bg = $id("background");
+      const fmt = $id("output-format");
+      if (!bg || !fmt) return;
+      const transparent = bg.value === "transparent";
+      for (const opt of fmt.options) {
+        if (!opt.value) continue;
+        if (String(opt.value).toLowerCase() === "jpeg") {
+          opt.disabled = transparent;
+          opt.textContent = transparent ? `${opt.value}（不支持透明）` : opt.value;
+        }
+      }
+      if (transparent && String(fmt.value).toLowerCase() === "jpeg") {
+        const png = Array.from(fmt.options).find((o) => o.value === "png");
+        const webp = Array.from(fmt.options).find((o) => o.value === "webp");
+        fmt.value = png ? png.value : webp ? webp.value : "";
+      }
     }
 
     /* ---------- ComfyUI：档位固定 charvar 档（1k/2k） ---------- */
@@ -166,6 +206,8 @@ const ImagePanel = (() => {
       $id("negative-field").hidden = !isComfy; // 仅 ComfyUI 有负向词
       $id("model-field").hidden = isComfy;     // 模型说明行：OR / 即梦才显示
       $id("model-select-field").hidden = !isDreamina;
+      $id("background-field").hidden = true;      // 仅 OpenRouter 有背景/输出格式（能力回来再展开）
+      $id("output-format-field").hidden = true;
       if (cfg.waitField) $id("wait-field").hidden = !isComfy; // 仅 ComfyUI 支持等待完成
       if (isComfy) {
         applyTierOptions();
@@ -197,6 +239,11 @@ const ImagePanel = (() => {
         applyDreaminaResolutionOptions(cfg.getDreaminaDefaults() || {});
         cfg.onRender();
       });
+      $id("background").addEventListener("change", () => {
+        syncAlphaFormatConstraint();
+        cfg.onRender();
+      });
+      $id("output-format").addEventListener("change", () => cfg.onRender());
     }
 
     return {

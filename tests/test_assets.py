@@ -137,3 +137,24 @@ def test_contact_sheet_endpoint_creates_png(tmp_path, monkeypatch, client):
     assert response.status_code == 200
     sheet_path = assets_dir / "sheets" / "contact_sheet.png"
     assert sheet_path.exists()
+
+
+def test_make_thumb_and_webp_preserve_alpha(tmp_path):
+    """透明底贴纸：缩略图与 WebP 版都要保住 alpha（不能 convert 成 RGB 压黑底）。"""
+    from charvar.assets import make_thumb, make_webp
+
+    source = tmp_path / "sticker.png"
+    image = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    image.paste((200, 80, 40, 255), (8, 8, 56, 56))
+    image.save(source, format="PNG")
+
+    thumb = make_thumb(source, tmp_path / "thumbs" / "000000.webp")
+    with Image.open(thumb) as opened:
+        assert opened.mode == "RGBA"
+        assert opened.convert("RGBA").getchannel("A").getextrema()[0] == 0
+
+    webp = make_webp(source, tmp_path / "webp" / "000000.webp")
+    with Image.open(webp) as opened:
+        assert opened.mode == "RGBA"
+        assert opened.convert("RGBA").getchannel("A").getextrema()[0] == 0
+

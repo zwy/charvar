@@ -5,8 +5,8 @@ description: Generate images/videos/audio with the charvar project's ComfyUI, Op
 
 # charvar 生图
 
-版本：1.19.0  
-更新：2026-12-18
+版本：1.20.0  
+更新：2026-12-19
 
 通过 charvar 项目的 CLI 出图。三条后端：**comfyui**（本机/局域网 ComfyUI）、
 **openrouter**（OpenRouter 在线生图）和 **dreamina**（即梦官方画布 CLI `dreamina-canvas`，消耗即梦积分）。
@@ -41,6 +41,8 @@ CLI 由 `scripts/install_cli.sh` 装到 `~/.local/bin/charvar`。
 ```bash
 ~/.local/bin/charvar image openrouter --prompt "a red apple on a wooden table" --aspect 1:1 --out out.png
 ```
+
+**透明背景**（无背景贴纸/表情包，免抠图）：加 `--background transparent`（自动配 png，产物带 alpha 通道；模型清单声明 background 才生效，`charvar image models --transparent` 查名单）。
 
 **即梦 Dreamina**（官方画布 CLI；需本机已 `dreamina-canvas auth login`，每张消耗即梦积分）：
 
@@ -84,6 +86,8 @@ cat prompt.md | ~/.local/bin/charvar image comfyui --prompt-file - --out out.png
 | `--workflow` | 指定 ComfyUI workflow 名或 JSON 路径 |
 | `--model` | OpenRouter 模型 slug（默认按模式取 `OP_IMAGE_T2I_MODEL` / `OP_IMAGE_I2I_MODEL`）；即梦通路填画布模型 id（`seedream_4.7`/`seedream_5.5` 等，默认 `seedream_4.7`，旧名 `3.0`–`5.0Pro` 自动映射，即 `DREAMINA_IMAGE_MODEL`） |
 | `--quality` | OpenRouter 质量档（模型声明支持才生效） |
+| `--background` | OpenRouter 背景处理 `auto`/`transparent`/`opaque`（空或 `auto` = 不发送；`transparent` = 透明无背景，模型声明才生效） |
+| `--output-format` | OpenRouter 输出格式 `png`/`jpeg`/`webp`/`gif`/`svg`（模型声明枚举内才生效；空 = 不发送；`transparent` 自动选 png/webp，jpeg 不支持透明） |
 
 完整参数见 `references/cli.md`。
 
@@ -451,6 +455,7 @@ LLM 保留身份/服装/画风事实，去掉场景/摆拍动作/手持道具/�
 
 ## 版本记录
 
+1.20.0（2026-12-19）：**OpenRouter 生图接入透明背景与输出格式**：`charvar image openrouter --background transparent [--output-format png]`（自动配 png/webp、jpeg+透明提交前拦；模型清单声明 `background`/`output_format` 才发，被 provider 拒收自动降级记探测缓存）；`charvar image models [--transparent]` 列枚举/筛透明模型；图片页与预设页 OpenRouter 面板新增「背景」「输出格式」下拉（随模型能力显隐）；透明产物的缩略图/WebP 版保留 alpha，结果/manifest 记 background/output_format/has_alpha。GIF 通路已有 `--background`（gpt-image-2.6 声明 transparent），`gif models` 同步显示背景枚举。细则 docs/透明背景与输出格式.md。
 1.19.0（2026-12-18）：**新增图片放大通路**（与视频放大同一条 adhoc 通路）：`charvar upscale comfyui|ffmpeg <图片>` 自动识别图片，目标档位 2k/4k 按面积定义（2K ≈ 4MP / 4K ≈ 8MP，16:9 分别落 2728×1536 / 3864×2176；内置 9 种画幅像素表，按目标长边/源长边算 multiplier 注入 ResizeImageMaskNode）；SeedVR2 换用 7B 图片 workflow（新 mapping：image/multiplier/seed/filename_prefix），seed 缺省随机 15 位大种子（`--seed` 可复现）；另加 FFmpeg 图片放大（lanczos → PNG 保留 alpha）；源长边已达标原样返回；网页「放大」页签新增视频/图片切换 + 图片最近生成/缩略图/下载，设置页「放大页默认」可配图片档位与 workflow。细则 docs/图片放大.md。
 1.18.0（2026-12-18）：`charvar subject sheet` 新增六视图版式 `--views 6`（默认仍 4）：参照示例图 2 行 × 3 列共 6 格、纯白或浅灰无缝背景（与四视图一致）——上排正面/侧面/背面三个全身像 + 下排正面/侧面/背面三个半身像（半身像裁到腰部、下装不入画、正面半身像正对镜头直视眼睛）；成稿禁用「六视图/六个视图」措辞（改写为「两行三列共 6 个描绘」），版式前置+收束、软告警同 4 视图；六视图出图建议 `--aspect 4:3`（示例图 2000×1481）。
 1.17.0（2026-12-17）：**新增角色设定图提示词生成** `charvar subject sheet <来源文件>`（kp/raw/卡片 JSON → 四视图设定图文生图提示词，只出提示词不出图，不落 DB）：LLM 保留身份/服装/画风、去掉场景动作手持道具镜头光影、协调补全半身缺的下装鞋袜，套四视图版式（左放大正面半身像+右正/侧/背三全身）；`--image` 垫原图给视觉 LLM 读外观（不进成稿）、`--subject` 人设约束、`--lang zh|en|any`、`--json` 回报 filled/removed/assumptions/warnings；成稿出现 `<imageN>`/参考图判不合格，误加 Negative Prompt 段自动砍掉。

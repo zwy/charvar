@@ -68,6 +68,8 @@ class AdhocRequest(BaseModel):
     seed: int = 0  # ComfyUI/OpenRouter 生效；即梦不暴露 seed，仅记 manifest
     model: str | None = None  # OpenRouter slug / 即梦 model_version；空 = 设置页/env 默认
     quality: str | None = None  # 仅 OpenRouter 生效
+    background: str = ""  # 仅 OpenRouter：auto/transparent/opaque；空或 auto = 不发送
+    output_format: str = ""  # 仅 OpenRouter：png/jpeg/webp/gif/svg；空 = 不发送；transparent 自动选 png/webp
     comfy_url: str | None = None
     workflow: str | None = None
     wait: bool = True  # OpenRouter/即梦无 --no-wait 语义，忽略该字段（总是等完）
@@ -89,6 +91,9 @@ class AdhocResult(BaseModel):
     cost: float | None = None
     duration_ms: int = 0
     status: Literal["ready", "queued"] = "ready"
+    background: str = ""  # 实际发送的 background（空 = 没发）
+    output_format: str = ""  # 实际发送的 output_format（空 = 没发）
+    has_alpha: bool = False  # 产物是否带透明通道（transparent 时用来确认是否真无背景）
 
 
 # ---------- 落盘目录 ----------
@@ -292,6 +297,9 @@ def _load_manifest_entry(path: Path, name: str) -> tuple[dict[str, Any], str] | 
         "error": manifest.get("error") or "",
         # 只入队（--no-wait）与失败的记录没有产物 → 前端别去取图（否则是破图）
         "has_image": has_image,
+        "background": result.get("background") or request.get("background") or "",
+        "output_format": result.get("output_format") or request.get("output_format") or "",
+        "has_alpha": bool(result.get("has_alpha")),
     }
     backend = record["backend"]
     haystack = "\n".join(
@@ -303,6 +311,8 @@ def _load_manifest_entry(path: Path, name: str) -> tuple[dict[str, Any], str] | 
             record["created_at"],
             record["aspect_ratio"],
             request.get("resolution") or "",
+            request.get("background") or "",
+            request.get("output_format") or "",
             backend,
             _BACKEND_SEARCH_ALIASES.get(backend, ""),
             request.get("model") or result.get("model") or "",
@@ -401,6 +411,10 @@ def _validate_resolution(value: str | None) -> str | None:
     )
 
 
+_BACKGROUNDS = ("auto", "transparent", "opaque")
+_OUTPUT_FORMAT_RE = re.compile(r"^[a-z][a-z0-9]*$")
+
+
 def validate(req: AdhocRequest) -> None:
     """请求自检：能在发请求前发现的错就别浪费一次出图。"""
     if not req.prompt.strip():
@@ -408,6 +422,17 @@ def validate(req: AdhocRequest) -> None:
     if req.aspect_ratio not in _ASPECT_RATIOS:
         raise AdhocError(f"画幅只支持 {'/'.join(_ASPECT_RATIOS)}，当前：{req.aspect_ratio}")
     _validate_resolution(req.resolution)
+    background = (req.background or "").strip().lower()
+    if background and background not in _BACKGROUNDS:
+        raise AdhocError(f"background 只支持 {' / '.join(_BACKGROUNDS)}，收到：{req.background!r}")
+    output_format = (req.output_format or "").strip().lower()
+    if output_format and not _OUTPUT_FORMAT_RE.fullmatch(output_format):
+        raise AdhocError(f"output_format 不合法：{req.output_format!r}（如 png / jpeg / webp）")
+    if req.backend != "openrouter":
+        if background and background != "auto":
+            raise AdhocError("background（背景处理）仅 OpenRouter 通路支持")
+        if output_format:
+            raise AdhocError("output_format（输出格式）仅 OpenRouter 通路支持")
     if len(req.reference_paths) > _MAX_REFERENCES:
         raise AdhocError(f"参考图最多 {_MAX_REFERENCES} 张，收到 {len(req.reference_paths)} 张")
     for path in req.reference_paths:
@@ -639,6 +664,8 @@ def _generate_openrouter(
             aspect_ratio=req.aspect_ratio,
             resolution=resolution,
             quality=quality,
+            background=(req.background or "").strip() or None,
+            output_format=(req.output_format or "").strip() or None,
         )
     except openrouter_image.OpenRouterImageError as exc:
         raise AdhocError(f"OpenRouter 生图失败：{exc}") from exc
@@ -654,6 +681,7 @@ def _generate_openrouter(
     destination.write_bytes(data)
     thumb = assets.make_thumb(destination, run_dir / "thumbs" / "000000.webp")
     actual_w, actual_h = _image_size(data)
+    sent_body = op_result.request_body or {}
     return AdhocResult(
         image_path=str(destination),
         thumb_path=str(thumb),
@@ -664,6 +692,9 @@ def _generate_openrouter(
         seed=openrouter_image.normalize_seed(req.seed),
         model=model,
         cost=op_result.cost,
+        background=str(sent_body.get("background") or ""),
+        output_format=str(sent_body.get("output_format") or ""),
+        has_alpha=_has_alpha(data),
     )
 
 
@@ -757,6 +788,24 @@ def _image_size(data: bytes) -> tuple[int, int]:
         return 0, 0
 
 
+def _has_alpha(data: bytes) -> bool:
+    """产物是否真带透明通道（transparent 请求时确认 provider 没有静默返回不透明图）。"""
+    import io
+
+    from PIL import Image
+
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            if image.mode in ("RGBA", "LA", "PA") or "transparency" in image.info:
+                rgba = image.convert("RGBA")
+                alpha = rgba.getchannel("A")
+                low, _high = alpha.getextrema()
+                return low < 250
+            return False
+    except Exception:  # noqa: BLE001 - 探测失败不挡出图
+        return False
+
+
 def _write_out(result: AdhocResult, out: Path | None) -> None:
     """``--out`` 指定路径时再落一份出去。
 
@@ -835,6 +884,8 @@ def _write_manifest(
             "seed": req.seed,
             "model": req.model,
             "quality": req.quality,
+            "background": req.background,
+            "output_format": req.output_format,
             "workflow": req.workflow,
         },
         "result": result.model_dump(),

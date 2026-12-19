@@ -175,6 +175,8 @@ class OpenRouterQueueRequest(BaseModel):
     model: str | None = Field(default=None, description="覆盖默认模型（按模式取设置页/OP_IMAGE_T2I_MODEL、OP_IMAGE_I2I_MODEL）")
     seed: int | None = Field(default=None, description="覆盖种子；缺省用条目自带的稳定子种子")
     quality: str | None = Field(default=None, description="质量档；只在模型清单声明 quality 时生效，空 = 用模式默认")
+    background: str = Field(default="", description="背景处理 auto/transparent/opaque；空或 auto = 不发送；模型清单声明才生效")
+    output_format: str = Field(default="", description="输出格式 png/jpeg/webp/gif/svg；空 = 不发送；transparent 自动挑 png/webp")
 
 
 class RunRegenerateRequest(BaseModel):
@@ -428,6 +430,8 @@ class AdhocGenerateRequest(BaseModel):
     seed: int = 0
     model: str | None = None
     quality: str | None = None
+    background: str = ""  # auto/transparent/opaque；空或 auto = 不发送（仅 OpenRouter）
+    output_format: str = ""  # png/jpeg/webp/gif/svg；空 = 不发送（仅 OpenRouter）
     comfy_url: str | None = None
     workflow: str | None = None
     wait: bool = True
@@ -1706,6 +1710,8 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
         base_url: str | None = None,
         seed: int | None,
         quality: str | None = None,
+        background: str | None = None,
+        output_format: str | None = None,
     ) -> dict[str, Any]:
         """生成一条并落盘；返回 {index, variant_id, ok, status, error?, cost?, generation_id?}。"""
         entry: dict[str, Any] = {
@@ -1735,6 +1741,8 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
                 aspect_ratio=ratio or None,
                 resolution=resolution,
                 quality=quality,
+                background=background,
+                output_format=output_format,
             )
             if not op_result.images:
                 raise openrouter_image.OpenRouterImageError("OpenRouter 未返回图片")
@@ -1766,6 +1774,8 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
         model: str | None,
         seed: int | None,
         quality: str | None = None,
+        background: str | None = None,
+        output_format: str | None = None,
     ) -> tuple[str, list[dict[str, Any]]]:
         """批量走 OpenRouter 生图：并发 4 路，逐条落盘 + 落库。
 
@@ -1796,6 +1806,8 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
                     base_url=base_url,
                     seed=seed,
                     quality=effective_quality,
+                    background=background,
+                    output_format=output_format,
                 ): item
                 for item in result.items
             }
@@ -1823,6 +1835,8 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
                 model=req.model,
                 seed=req.seed,
                 quality=req.quality,
+                background=req.background or None,
+                output_format=req.output_format or None,
             )
             # 快照本次最终生效的入队参数（含模式默认合并后的参数）：
             # 图片墙单条「重新生成」原样重放（种子除外）
@@ -1834,6 +1848,8 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
                 "reference_kinds": list(req.reference_kinds),
                 "references": [spec.model_dump() for spec in req.references],
                 "quality": req.quality,
+                "background": req.background,
+                "output_format": req.output_format,
             })
         ok_count = sum(1 for e in entries if e.get("ok"))
         return {
@@ -2016,6 +2032,8 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
             "aspect_ratios": list(caps.aspect_ratios),
             "resolutions": list(caps.resolutions),
             "qualities": list(caps.qualities),
+            "backgrounds": list(caps.backgrounds),
+            "output_formats": list(caps.output_formats),
             "supports_references": caps.supports_refs,
         }
 
@@ -2169,6 +2187,8 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
             seed=req.seed,
             model=req.model,
             quality=req.quality,
+            background=req.background,
+            output_format=req.output_format,
             comfy_url=req.comfy_url,
             workflow=req.workflow,
             wait=req.wait,
@@ -3354,6 +3374,8 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
                     base_url=creds["base_url"],
                     seed=seed,
                     quality=(str(queued.get("quality") or "")).strip() or mcfg["quality"],
+                    background=(str(queued.get("background") or "")).strip() or None,
+                    output_format=(str(queued.get("output_format") or "")).strip() or None,
                 )
                 if not entry.get("ok"):
                     raise HTTPException(502, f"重新生成失败：{entry.get('error') or '未知错误'}")

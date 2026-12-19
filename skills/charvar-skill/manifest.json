@@ -1,8 +1,8 @@
 {
   "name": "charvar-skill",
-  "version": "1.19.0",
-  "updated": "2026-12-18",
-  "description": "按提示词实际出图/出视频/出动画的 Claude Code skill：ComfyUI、OpenRouter、即梦三条通路 + 视频/图片放大（SeedVR2/FFmpeg）+ OpenRouter 语音（TTS）+ 音乐（Lyria 3）+ 动画 GIF（gpt-image-2.6）+ 主体档案 CLI + 提示词提取（帖子原文 → 结构化卡片 extract）+ 帖子结构化分类（classify）+ 角色设定图提示词（subject sheet 四/六视图）。",
+  "version": "1.20.0",
+  "updated": "2026-12-19",
+  "description": "按提示词实际出图/出视频/出动画的 Claude Code skill：ComfyUI、OpenRouter、即梦三条通路（OpenRouter 支持透明背景 transparent 与输出格式 output_format，做无背景贴纸）+ 视频/图片放大（SeedVR2/FFmpeg）+ OpenRouter 语音（TTS）+ 音乐（Lyria 3）+ 动画 GIF（gpt-image-2.6）+ 主体档案 CLI + 提示词提取（帖子原文 → 结构化卡片 extract）+ 帖子结构化分类（classify）+ 角色设定图提示词（subject sheet 四/六视图）。",
   "entrypoint": "SKILL.md",
   "files": {
     "manifest.json": "版本、文件清单与检查结果记录。",
@@ -11,11 +11,16 @@
   },
   "checks": {
     "command": "python3 -m pytest tests/test_skills.py",
-    "last_run": "2026-12-17",
+    "last_run": "2026-12-19",
     "result": "passed",
     "note": "本 skill 无自带脚本；由仓库级 tests/test_skills.py 校验 frontmatter、版本同步与文件清单。"
   },
   "history": [
+    {
+      "version": "1.20.0",
+      "updated": "2026-12-19",
+      "note": "OpenRouter 生图接入透明背景与输出格式：charvar image openrouter --background transparent [--output-format png]（自动配 png/webp，jpeg+透明提交前拦；模型清单声明 background/output_format 才发，provider 拒收自动降级记探测缓存）；charvar image models [--transparent] 列枚举/筛透明模型；图片页与预设页 OpenRouter 面板新增背景/输出格式下拉（随模型能力显隐）；透明产物缩略图/WebP 版保留 alpha，结果/manifest 记 background/output_format/has_alpha。GIF 通路已有 --background（gpt-image-2.6 声明 transparent），gif models 同步显示背景枚举。细则 docs/透明背景与输出格式.md。"
+    },
     {
       "version": "1.19.0",
       "updated": "2026-12-18",

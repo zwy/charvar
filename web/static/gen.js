@@ -719,6 +719,10 @@ $("#btn-push-image").addEventListener("click", async () => {
       if (resolution) body.resolution = resolution; // 空 = 后端用设置页/env 的模式默认
       const quality = $("#gen-quality").value;
       if (quality && !$("#gen-quality-field").hidden) body.quality = quality;
+      const background = $("#gen-background").value;
+      if (background && !$("#gen-background-field").hidden) body.background = background;
+      const outputFormat = $("#gen-output-format").value;
+      if (outputFormat && !$("#gen-output-format-field").hidden) body.output_format = outputFormat;
       if (references.length) body.references = references;
       const out = await api(`/runs/${run}/openrouter`, {
         method: "POST",

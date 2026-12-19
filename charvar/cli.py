@@ -1294,6 +1294,15 @@ def _run_adhoc(req, json_out: bool) -> None:
     typer.echo(f"  后端：{result.provider}  尺寸：{result.width}×{result.height}  seed：{result.seed}")
     if result.model:
         typer.echo(f"  模型：{result.model}")
+    if result.background or result.output_format:
+        parts = []
+        if result.background:
+            parts.append(f"背景 {result.background}")
+        if result.output_format:
+            parts.append(f"格式 {result.output_format}")
+        if result.background == "transparent":
+            parts.append("透明通道 ✓" if result.has_alpha else "⚠ 产物无透明通道")
+        typer.echo(f"  {'  '.join(parts)}")
     if result.cost is not None:
         typer.echo(f"  费用：{result.cost}")
     typer.echo(f"  manifest → {result.manifest_path}")
@@ -1359,10 +1368,19 @@ def image_openrouter(
     quality: Optional[str] = typer.Option(
         None, "--quality", help="质量档（模型声明支持才生效；空 = 设置页/env 模式默认）"
     ),
+    background: str = typer.Option(
+        "", "--background", help="背景处理 auto/transparent/opaque（空或 auto = 不发送；transparent 出透明无背景图，模型声明才生效）"
+    ),
+    output_format: str = typer.Option(
+        "", "--output-format", help="输出格式 png/jpeg/webp/gif/svg（模型声明枚举内才生效；空 = 不发送；transparent 自动选 png/webp）"
+    ),
     out: Optional[Path] = typer.Option(None, "--out", "-o", help="另外落一份到这个路径"),
     json_out: bool = typer.Option(False, "--json", help="结果以 JSON 输出到终端"),
 ) -> None:
-    """用 OpenRouter 在线生图（提示词 + 可选参考图 → 一张图）。"""
+    """用 OpenRouter 在线生图（提示词 + 可选参考图 → 一张图）。
+
+    做无背景贴纸/表情包：--background transparent（自动选 png/webp 输出）。
+    """
     from charvar import adhoc as adhoc_service
 
     req = adhoc_service.AdhocRequest(
@@ -1374,6 +1392,8 @@ def image_openrouter(
         seed=seed,
         model=model,
         quality=quality,
+        background=background.strip(),
+        output_format=output_format.strip(),
         out=out,
     )
     _run_adhoc(req, json_out)
@@ -1415,9 +1435,12 @@ def image_dreamina(
 
 @image_app.command("models")
 def image_models(
+    transparent: bool = typer.Option(
+        False, "--transparent", help="只列 background 支持 transparent 的模型（能出无背景透明图）"
+    ),
     json_out: bool = typer.Option(False, "--json", help="结果以 JSON 输出到终端"),
 ) -> None:
-    """列 OpenRouter 可用的生图模型。"""
+    """列 OpenRouter 可用的生图模型（附 background / output_format 枚举）。"""
     from charvar import openrouter_image
 
     try:
@@ -1425,11 +1448,22 @@ def image_models(
     except openrouter_image.OpenRouterImageError as exc:
         _die(f"读 OpenRouter 模型清单失败：{exc}")
         return
+    if transparent:
+        models = [
+            m for m in models if "transparent" in [str(v).lower() for v in (m.get("backgrounds") or [])]
+        ]
     if json_out:
         typer.echo(json.dumps(models, ensure_ascii=False))
         return
     for model in models:
         typer.echo(f"{model['id']}\t{model['name']}")
+        extras = []
+        if model.get("backgrounds"):
+            extras.append(f"background: {', '.join(str(v) for v in model['backgrounds'])}")
+        if model.get("output_formats"):
+            extras.append(f"output_format: {', '.join(str(v) for v in model['output_formats'])}")
+        if extras:
+            typer.echo(f"    {'；'.join(extras)}")
 
 
 # ---------- video（视频） ----------
@@ -2074,7 +2108,10 @@ def gif_models(
         typer.echo(f"{model_id}\t{str(model.get('name') or model_id)}")
         params = model.get("supported_parameters") or {}
         formats = params.get("output_format", {}).get("values") or []
+        backgrounds = params.get("background", {}).get("values") or []
         typer.echo(f"    output_format：{', '.join(str(v) for v in formats)}")
+        if backgrounds:
+            typer.echo(f"    background：{', '.join(str(v) for v in backgrounds)}")
         typer.echo("")
 
 

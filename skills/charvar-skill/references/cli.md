@@ -41,11 +41,24 @@
 | `--seed` | int | `0` | 采样种子 |
 | `--model` | str | — | 模型 slug（默认按模式取 `OP_IMAGE_T2I_MODEL` / `OP_IMAGE_I2I_MODEL` 或设置页） |
 | `--quality` | str | — | 质量档（模型声明支持 quality 才生效；空 = 设置页/env 模式默认） |
+| `--background` | str | 空/auto=不发送 | 背景处理 `auto`/`transparent`/`opaque`（模型清单声明 `background` 才生效；`transparent` = 透明无背景，做表情包免抠图） |
+| `--output-format` | str | 空=不发送 | 输出格式 `png`/`jpeg`/`webp`/`gif`/`svg`（模型清单枚举内才生效；`transparent` 自动挑 png/webp，显式给 jpeg 提交前拦） |
 | `--out` / `-o` | path | — | 另外落一份到这个路径 |
 | `--json` | flag | — | 结果以 JSON 输出 |
 
 API Key 取值顺序：显式参数 > 设置页 > `OP_IMAGE_API_KEY` > `LLM_API_KEY`。
 画幅走显式像素 `size`（provider 的 `aspect_ratio` 枚举不含 21:9）。
+
+**透明背景（无背景贴纸）**：
+
+```bash
+~/.local/bin/charvar image openrouter --prompt "cute sticker of a cat waving, thick outline" --aspect 1:1 --background transparent --out sticker.png
+```
+
+- 只有清单声明 `background` 含 `transparent` 的模型能出透明图；`charvar image models --transparent` 查名单。
+- 显式要 `transparent` 但模型不支持 → 提交前报错（不静默给不透明图，也不浪费计费提交）。
+- provider 拒收 `background`/`output_format` 时自动摘掉重试一次并记进探测缓存（`capabilities.json`）。
+- 透明产物的缩略图 / WebP 版保留 alpha；结果与 manifest 记 `background`/`output_format`/`has_alpha`。
 
 ## charvar image dreamina
 
@@ -79,7 +92,9 @@ API Key 取值顺序：显式参数 > 设置页 > `OP_IMAGE_API_KEY` > `LLM_API_
 
 ## charvar image models
 
-列 OpenRouter 可用的生图模型（`id<TAB>名称`）。加 `--json` 输出 JSON。
+列 OpenRouter 可用的生图模型（`id<TAB>名称`，有声明时下一行附 `background:` / `output_format:` 枚举）。
+加 `--transparent` 只列 `background` 支持 `transparent` 的模型（能做透明背景贴纸的）；
+加 `--json` 输出 JSON（含 `backgrounds` / `output_formats` 列表）。
 读本地缓存 `data/openrouter/api-response.json`，无缓存时才联网拉。
 
 ## charvar video openrouter
@@ -297,7 +312,9 @@ SSE 流收完才返回，整曲可能要几分钟。流派/节奏/乐器/是否�
 
 ## charvar gif models
 
-列 OpenRouter 声明 GIF 输出的模型（`output_format` 枚举含 gif）与各自动画参数。
+列 OpenRouter 声明 GIF 输出的模型（`output_format` 枚举含 gif）与各自动画参数
+（含 `output_format` 与 `background` 枚举 —— gpt-image-2.6 两个模型都声明
+`auto/transparent/opaque`）。
 参数：`--refresh`（忽略本地缓存重拉）、`--json`（原始目录）。
 
 ## charvar extract〈帖子原文 → 提示词卡片〉

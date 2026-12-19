@@ -701,6 +701,27 @@ _MODEL_LIST = {
             "architecture": {"input_modalities": ["text"]},
             "supported_parameters": {"aspect_ratio": {"type": "enum", "values": ["1:1"]}},
         },
+        {
+            "id": "openai/gpt-image-2.6-flare",
+            "name": "OpenAI: GPT Image 2.6 Flare",
+            "architecture": {"input_modalities": ["text", "image"]},
+            "supported_parameters": {
+                "aspect_ratio": {"type": "enum", "values": ["1:1", "2:3", "21:9"]},
+                "background": {"type": "enum", "values": ["auto", "transparent", "opaque"]},
+                "output_format": {"type": "enum", "values": ["png", "jpeg", "webp", "gif"]},
+                "input_references": {"type": "range", "min": 0, "max": 16},
+            },
+        },
+        {
+            "id": "google/gemini-nano-banana-3",
+            "name": "Google: Nano Banana 3",
+            "architecture": {"input_modalities": ["image", "text"]},
+            "supported_parameters": {
+                "aspect_ratio": {"type": "enum", "values": ["1:1", "2:3"]},
+                "background": {"type": "enum", "values": ["auto", "transparent", "opaque"]},
+                "input_references": {"type": "range", "min": 0, "max": 16},
+            },
+        },
     ]
 }
 
@@ -737,6 +758,100 @@ def test_capabilities_for_model_with_empty_declaration(fake_model_list):
     assert caps.resolutions == ()
     assert caps.qualities == ()
     assert caps.supports_refs is True
+
+
+def test_capabilities_expose_background_and_output_format(fake_model_list):
+    """清单声明的 background / output_format 枚举进能力对象（前端下拉/CLI 过滤用）。"""
+    caps = openrouter_image.model_capabilities("openai/gpt-image-2.6-flare")
+    assert caps.backgrounds == ("auto", "transparent", "opaque")
+    assert caps.output_formats == ("png", "jpeg", "webp", "gif")
+    gemini = openrouter_image.model_capabilities("google/gemini-nano-banana-3")
+    assert gemini.backgrounds == ("auto", "transparent", "opaque")
+    assert gemini.output_formats == ()
+
+
+def test_body_sends_background_transparent_with_auto_png(fake_model_list):
+    """transparent 背景自动配 png（模型枚举里有 png 时），省得用户自己选格式。"""
+    caps = openrouter_image.model_capabilities("openai/gpt-image-2.6-flare")
+    body = openrouter_image.build_generate_body(
+        prompt="p", model="openai/gpt-image-2.6-flare", width=1024, height=1024,
+        background="transparent", capabilities=caps,
+    )
+    assert body["background"] == "transparent"
+    assert body["output_format"] == "png"
+
+
+def test_body_transparent_picks_webp_when_png_unavailable():
+    caps = openrouter_image.ModelCapabilities(
+        model_id="m/x",
+        declared=frozenset({"background", "output_format"}),
+        backgrounds=("auto", "transparent", "opaque"),
+        output_formats=("jpeg", "webp"),
+    )
+    body = openrouter_image.build_generate_body(
+        prompt="p", model="m/x", width=1024, height=1024,
+        background="transparent", capabilities=caps,
+    )
+    assert body["background"] == "transparent"
+    assert body["output_format"] == "webp"
+
+
+def test_body_transparent_rejects_jpeg():
+    """透明背景不能配 jpeg（没有 alpha 通道）——提交前拦，别白扣一次。"""
+    caps = openrouter_image.ModelCapabilities(
+        model_id="m/x",
+        declared=frozenset({"background", "output_format"}),
+        backgrounds=("auto", "transparent", "opaque"),
+        output_formats=("png", "jpeg", "webp"),
+    )
+    with pytest.raises(openrouter_image.OpenRouterParamError):
+        openrouter_image.build_generate_body(
+            prompt="p", model="m/x", width=1024, height=1024,
+            background="transparent", output_format="jpeg", capabilities=caps,
+        )
+
+
+def test_body_transparent_without_output_format_declaration(fake_model_list):
+    """声明了 background 但没声明 output_format（gemini）→ 只发 background，不发格式。"""
+    caps = openrouter_image.model_capabilities("google/gemini-nano-banana-3")
+    body = openrouter_image.build_generate_body(
+        prompt="p", model="google/gemini-nano-banana-3", width=1024, height=1024,
+        background="transparent", capabilities=caps,
+    )
+    assert body["background"] == "transparent"
+    assert "output_format" not in body
+
+
+def test_body_rejects_unsupported_background_and_output_format(fake_model_list):
+    """显式要 transparent 但模型没声明 background → 报错（不能静默给不透明图）。"""
+    caps = openrouter_image.model_capabilities("openai/gpt-image-2")
+    with pytest.raises(openrouter_image.OpenRouterParamError):
+        openrouter_image.build_generate_body(
+            prompt="p", model="openai/gpt-image-2", width=1024, height=1024,
+            background="transparent", capabilities=caps,
+        )
+    flare = openrouter_image.model_capabilities("openai/gpt-image-2.6-flare")
+    with pytest.raises(openrouter_image.OpenRouterParamError):
+        openrouter_image.build_generate_body(
+            prompt="p", model="openai/gpt-image-2.6-flare", width=1024, height=1024,
+            background="sparkly", capabilities=flare,
+        )
+    with pytest.raises(openrouter_image.OpenRouterParamError):
+        openrouter_image.build_generate_body(
+            prompt="p", model="openai/gpt-image-2.6-flare", width=1024, height=1024,
+            output_format="bmp", capabilities=flare,
+        )
+
+
+def test_body_output_format_explicit_and_auto_skipped(fake_model_list):
+    """output_format 显式给才发（大小写归一）；background=auto 不发送。"""
+    caps = openrouter_image.model_capabilities("openai/gpt-image-2.6-flare")
+    body = openrouter_image.build_generate_body(
+        prompt="p", model="openai/gpt-image-2.6-flare", width=1024, height=1024,
+        output_format="WEBP", background="auto", capabilities=caps,
+    )
+    assert body["output_format"] == "webp"
+    assert "background" not in body
 
 
 def test_body_omits_resolution_when_model_does_not_declare_it(fake_model_list):
@@ -845,6 +960,14 @@ def test_rejected_parameter_parsing():
         == "quality"
     )
     assert openrouter_image._rejected_parameter("Image size '1024x448' is not supported") == "size"
+    assert (
+        openrouter_image._rejected_parameter("transparent background is not supported for gif")
+        == "background"
+    )
+    assert (
+        openrouter_image._rejected_parameter("output_format 'gif' is not supported for this model")
+        == "output_format"
+    )
     assert openrouter_image._rejected_parameter("something else entirely") is None
 
 
@@ -911,6 +1034,40 @@ def test_generate_falls_back_to_aspect_ratio_when_size_rejected(fake_model_list,
     assert seen[-1].get("aspect_ratio") == "21:9"
     assert "size" not in seen[-1]
     assert result.request_body.get("aspect_ratio") == "21:9"
+
+
+def test_generate_degrades_when_provider_rejects_background(fake_model_list, monkeypatch):
+    """provider 拒了 background → 摘掉重试；被拒记探测缓存。"""
+    seen: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode())
+        seen.append(body)
+        if "background" in body:
+            return httpx.Response(
+                400, json={"error": {"message": "unknown parameter `background`"}}
+            )
+        return httpx.Response(
+            200,
+            json={
+                "created": 1,
+                "data": [{"b64_json": base64.b64encode(_png_bytes()).decode(), "media_type": "image/png"}],
+                "usage": {"cost": 0.01},
+            },
+        )
+
+    _fake_generate(monkeypatch, handler)
+    monkeypatch.setenv("OP_IMAGE_API_KEY", "sk-test")
+    result = openrouter_image.generate_image(
+        prompt="p", width=1024, height=1024, model="openai/gpt-image-2.6-flare",
+        background="transparent",
+    )
+    assert len(seen) == 2
+    assert seen[0]["background"] == "transparent"
+    assert "background" not in seen[1]
+    assert "background" not in result.request_body
+    cache = json.loads(openrouter_image.capabilities_cache_path().read_text())
+    assert "background" in cache["openai/gpt-image-2.6-flare"]["rejected"]
 
 
 def test_generate_does_not_retry_on_auth_error(fake_model_list, monkeypatch):

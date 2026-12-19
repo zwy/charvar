@@ -14,7 +14,13 @@ from charvar import openrouter_image, storage
 from charvar.api import build_app
 from charvar.exporters import comfyui as comfyui_exporter
 
-from tests.test_adhoc import _fake_openrouter, _mock_comfy, _png_bytes, _setup_workflows
+from tests.test_adhoc import (
+    _fake_openrouter,
+    _mock_comfy,
+    _png_bytes,
+    _setup_workflows,
+    _transparent_png_bytes,
+)
 
 
 @pytest.fixture()
@@ -136,6 +142,58 @@ def test_generate_openrouter(client, monkeypatch):
     assert out["cost"] == 0.01
     assert calls and calls[0]["width"] == 1024 and calls[0]["height"] == 1024
     assert client.get(out["image_url"]).status_code == 200
+
+
+def test_generate_openrouter_background_transparent(client, monkeypatch):
+    """网页请求的 background/output_format 透传到 generate_image；透明产物 has_alpha 回报。"""
+    calls = _fake_openrouter(
+        monkeypatch,
+        images=[_transparent_png_bytes()],
+        request_body={"background": "transparent", "output_format": "png"},
+    )
+    resp = client.post(
+        "/adhoc/generate",
+        json={
+            "prompt": "sticker of a cat",
+            "backend": "openrouter",
+            "aspect_ratio": "1:1",
+            "background": "transparent",
+            "output_format": "png",
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    out = resp.json()
+    assert calls[0]["background"] == "transparent"
+    assert calls[0]["output_format"] == "png"
+    assert out["background"] == "transparent"
+    assert out["output_format"] == "png"
+    assert out["has_alpha"] is True
+
+
+def test_openrouter_capabilities_expose_background_and_output_format(client, monkeypatch):
+    monkeypatch.setattr(
+        openrouter_image,
+        "list_models",
+        lambda **kw: {
+            "data": [
+                {
+                    "id": "openai/gpt-image-2.6-flare",
+                    "name": "Flare",
+                    "architecture": {"input_modalities": ["text", "image"]},
+                    "supported_parameters": {
+                        "aspect_ratio": {"type": "enum", "values": ["1:1"]},
+                        "background": {"type": "enum", "values": ["auto", "transparent", "opaque"]},
+                        "output_format": {"type": "enum", "values": ["png", "jpeg", "webp", "gif"]},
+                    },
+                }
+            ]
+        },
+    )
+    resp = client.get("/openrouter/capabilities?model=openai/gpt-image-2.6-flare")
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["backgrounds"] == ["auto", "transparent", "opaque"]
+    assert data["output_formats"] == ["png", "jpeg", "webp", "gif"]
 
 
 def test_comfyui_2k_uses_qwen_official_pixels(client, monkeypatch):

@@ -170,7 +170,7 @@ styling=锚脸+发型+服装（section 随条目存，锚定分句 `face`/`face_
 - OpenRouter 生图按**模式分两组配置**（对齐 ComfyUI 文生图 / 图片编辑 workflow）：带参考图 = `i2i`（图片编辑），不带 = `t2i`（文生图）；能否带参考图按清单 `architecture.input_modalities` 判断（没有 `image` 就不能当图片编辑模型）。
   env 为 `OP_IMAGE_T2I_MODEL/RESOLUTION/QUALITY` + `OP_IMAGE_I2I_MODEL/…`（`OP_IMAGE_MODEL` 保留为兜底）；设置页同名两组（DB > env）。
   三个生图环节的默认链一律是：**请求显式 > 设置页 > env > 不发送**，且值要在所选模型声明的枚举里才真正发（设置页/env 的 RESOLUTION/QUALITY 只是「请求没显式给时的默认」）。
-- OpenRouter 生图的参数以 `data/openrouter/api-response.json` 里每个模型的 `supported_parameters` 为准（`resolution` / `quality` / `aspect_ratio` 的枚举值都从那里取，模型没声明就不发）。清单是目录级声明、未必准（muse-image 声明为空但实际接受 `size`；grok 声明 `quality` 但 provider 拒收），所以 provider 拒收参数时自动降级重试并把结果记进 `data/openrouter/capabilities.json`。
+- OpenRouter 生图的参数以 `data/openrouter/api-response.json` 里每个模型的 `supported_parameters` 为准（`resolution`/`quality`/`aspect_ratio`/`background`/`output_format` 枚举都从那里取，没声明不发）。清单未必准（muse 声明为空但收 `size`；grok 声明 `quality` 但 provider 拒收），provider 拒收时自动降级重试并记进 `data/openrouter/capabilities.json`；透明细则见 `docs/透明背景与输出格式.md`。
   OpenRouter 通路的面板档位可用 provider 枚举值（512/1K/1.5K/2K/4K…，1K=1024 长边）—— 这不是开 4K 档：主体图的 charvar 档位仍只有 1k/2k。
 - 参考图统一走 `charvar/reference_images.py` 预处理（长边 1536 / JPEG q88 / 透明白底合成），ComfyUI 上传与 OpenRouter 发送共用同一份缓存 —— 别再写新的压缩逻辑。
 - 即梦生图/生视频（`dreamina_image.py`/`dreamina_video.py`）走本机官方 **`dreamina-canvas`** 画布 CLI（旧 `dreamina` 直发已下线）：一次请求一张新画布，参考图/首帧先 `resource upload` 登记，节点走 报价→自动批准→运行（用户点生成=授权扣费），`resource download` 收片；manifest 落 `manifest.canvas.project_id` 作续查键，画布 CLI 无删除命令、堆积在网页手动删。鉴权 = `dreamina-canvas auth login`（无 API key；CLI 找不到用 `DREAMINA_CLI` 指路径）；**子进程必须剥代理变量**（上传被劫持会卡死资源 id）。

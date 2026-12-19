@@ -123,19 +123,30 @@ def ensure_thumb(run_id: str, item_index: int) -> Path | None:
     return None
 
 
+def _has_alpha(image: Image.Image) -> bool:
+    """图片是否带透明通道（透明背景贴纸的缩略图/WebP 要保住 alpha，不能压成黑底）。"""
+    return image.mode in ("RGBA", "LA", "PA") or "transparency" in image.info
+
+
 def make_thumb(source: Path, destination: Path, max_side: int = _THUMB_MAX) -> Path:
     destination.parent.mkdir(parents=True, exist_ok=True)
     with Image.open(source) as image:
+        alpha = _has_alpha(image)
+        image = image.convert("RGBA" if alpha else "RGB")
         image.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
-        image.convert("RGB").save(destination, format="WEBP", quality=84, optimize=True)
+        image.save(destination, format="WEBP", quality=84, optimize=True)
     return destination
 
 
 def make_webp(source: Path, destination: Path, quality: int = 92) -> Path:
-    """原尺寸转 WebP（不缩放），给「下载 WebP 版」用，与缩略图（会缩）分开。"""
+    """原尺寸转 WebP（不缩放），给「下载 WebP 版」用，与缩略图（会缩）分开。
+
+    原图带透明通道时保 alpha（RGBA WebP），否则转 RGB（同旧行为）。
+    """
     destination.parent.mkdir(parents=True, exist_ok=True)
     with Image.open(source) as image:
-        image.convert("RGB").save(destination, format="WEBP", quality=quality, optimize=True)
+        image = image.convert("RGBA" if _has_alpha(image) else "RGB")
+        image.save(destination, format="WEBP", quality=quality, optimize=True)
     return destination
 
 

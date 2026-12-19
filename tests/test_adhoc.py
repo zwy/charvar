@@ -127,7 +127,17 @@ def _mock_comfy(monkeypatch, uploads: list[str], payloads: list[dict]):
     return queued
 
 
-def _fake_openrouter(monkeypatch, *, images=None, error=None):
+def _transparent_png_bytes() -> bytes:
+    """带透明通道的贴纸图：透明底 + 彩色块（>1 色，躲过纯色帧检测）。"""
+    buf = io.BytesIO()
+    image = Image.new("RGBA", (64, 96), (0, 0, 0, 0))
+    image.paste((200, 100, 50, 255), (8, 8, 56, 88))
+    image.paste((30, 90, 200, 255), (20, 20, 44, 40))
+    image.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _fake_openrouter(monkeypatch, *, images=None, error=None, request_body=None):
     """打桩 openrouter_image.generate_image，记录每次调用的参数。"""
     calls: list[dict] = []
 
@@ -141,7 +151,7 @@ def _fake_openrouter(monkeypatch, *, images=None, error=None):
             images=images if images is not None else [_png_bytes()],
             media_types=["image/png"],
             usage={"cost": 0.01},
-            request_body={},
+            request_body=dict(request_body) if request_body is not None else {},
         )
 
     monkeypatch.setattr(openrouter_image, "generate_image", fake_generate)
@@ -300,6 +310,67 @@ def test_openrouter_seed_is_normalized(env, monkeypatch):
     assert calls[0]["seed"] == 2**60  # generate_image 收到的是原始 seed
     assert result.seed == openrouter_image.normalize_seed(2**60)
     assert result.seed <= 2**53 - 1
+
+
+def test_openrouter_background_transparent_passed_and_alpha_detected(env, monkeypatch):
+    """background/output_format 透传给 generate_image；透明产物 has_alpha=True 并落 manifest。"""
+    calls = _fake_openrouter(
+        monkeypatch,
+        images=[_transparent_png_bytes()],
+        request_body={"background": "transparent", "output_format": "png"},
+    )
+    result = adhoc.generate(adhoc.AdhocRequest(
+        prompt="sticker of a cat", backend="openrouter",
+        background="transparent", output_format="png",
+    ))
+    assert calls[0]["background"] == "transparent"
+    assert calls[0]["output_format"] == "png"
+    assert result.background == "transparent"
+    assert result.output_format == "png"
+    assert result.has_alpha is True
+    # 缩略图保 alpha（透明底不能压成黑底）
+    with Image.open(result.thumb_path) as thumb:
+        assert thumb.mode == "RGBA"
+        assert thumb.convert("RGBA").getchannel("A").getextrema()[0] < 250
+    manifest = json.loads(pathlib.Path(result.manifest_path).read_text(encoding="utf-8"))
+    assert manifest["request"]["background"] == "transparent"
+    assert manifest["request"]["output_format"] == "png"
+    assert manifest["result"]["has_alpha"] is True
+
+
+def test_openrouter_result_background_reflects_degraded_body(env, monkeypatch):
+    """provider 拒收 background 降级后：result 记的是实际生效的请求体（空 = 没发）。"""
+    calls = _fake_openrouter(monkeypatch, request_body={"output_format": "png"})
+    result = adhoc.generate(adhoc.AdhocRequest(
+        prompt="p", backend="openrouter", background="transparent",
+    ))
+    assert calls[0]["background"] == "transparent"
+    assert result.background == ""
+    assert result.output_format == "png"
+    assert result.has_alpha is False
+
+
+def test_background_only_supported_on_openrouter(env):
+    with pytest.raises(adhoc.AdhocError):
+        adhoc.generate(adhoc.AdhocRequest(
+            prompt="p", backend="comfyui", background="transparent",
+        ))
+    with pytest.raises(adhoc.AdhocError):
+        adhoc.generate(adhoc.AdhocRequest(
+            prompt="p", backend="comfyui", output_format="png",
+        ))
+
+
+def test_invalid_background_and_output_format_rejected(env, monkeypatch):
+    _fake_openrouter(monkeypatch)
+    with pytest.raises(adhoc.AdhocError):
+        adhoc.generate(adhoc.AdhocRequest(
+            prompt="p", backend="openrouter", background="pink",
+        ))
+    with pytest.raises(adhoc.AdhocError):
+        adhoc.generate(adhoc.AdhocRequest(
+            prompt="p", backend="openrouter", output_format="PNG!",
+        ))
 
 
 # ---------- 落盘与契约 ----------

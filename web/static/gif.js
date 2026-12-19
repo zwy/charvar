@@ -44,7 +44,7 @@ function applyGifCatalog() {
 }
 
 function fillGifParamEnums() {
-  // 跟随默认时用默认模型的枚举兜底（模型没选 = 生效的是 default_model）
+  // 跟随默认时用默认模型的枚举兜底（模型没选 = 生效的是默认模型）
   const catalog = gifState.catalog || { data: [], default_model: "" };
   const modelId = currentGifModelId() || catalog.default_model;
   const entry = (catalog.data || []).find((m) => m.id === modelId) || {};
@@ -52,9 +52,17 @@ function fillGifParamEnums() {
     [`<option value="">${escapeHtml(placeholder)}</option>`]
       .concat((values || []).map((v) => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`))
       .join("");
+  const bgLabels = {
+    auto: "auto（不发送）",
+    transparent: "transparent（透明/无背景）",
+    opaque: "opaque（不透明）",
+  };
   $("#gif-aspect").innerHTML = optionHtml("跟随模型（auto）", entry.supported_aspect_ratios);
   $("#gif-quality").innerHTML = optionHtml("（不发送）", entry.supported_qualities);
-  $("#gif-background").innerHTML = optionHtml("跟随模型（auto）", entry.supported_backgrounds);
+  $("#gif-background").innerHTML = [`<option value="">跟随模型（auto）</option>`]
+    .concat((entry.supported_backgrounds || []).map((v) =>
+      `<option value="${escapeHtml(v)}">${escapeHtml(bgLabels[v] || v)}</option>`))
+    .join("");
 }
 
 /* ---------- 参考图区（照 video.js 的三段式：state/render/wiring） ---------- */

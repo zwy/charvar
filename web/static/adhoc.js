@@ -410,6 +410,13 @@ $("#btn-adhoc-generate").addEventListener("click", async () => {
       const model = $("#adhoc-model-select").value;
       if (model) body.model = model;
     }
+    if (backend === "openrouter") {
+      // 背景/输出格式按所选模型清单枚举显示；空 = 不发送（模型默认）
+      const background = $("#adhoc-background").value;
+      if (background && !$("#adhoc-background-field").hidden) body.background = background;
+      const outputFormat = $("#adhoc-output-format").value;
+      if (outputFormat && !$("#adhoc-output-format-field").hidden) body.output_format = outputFormat;
+    }
     // OpenRouter 模型不传：后端按模式取设置页/env 默认
   }
 
@@ -436,7 +443,8 @@ $("#btn-adhoc-generate").addEventListener("click", async () => {
     }
     setStatus(
       $("#adhoc-status"),
-      `完成：${out.width} × ${out.height}px，用时 ${(out.duration_ms / 1000).toFixed(1)}s`
+      `完成：${out.width} × ${out.height}px，用时 ${(out.duration_ms / 1000).toFixed(1)}s` +
+      (out.background === "transparent" && !out.has_alpha ? "（请求透明背景但产物无透明通道）" : "")
     );
     resetAdhocRecentFilters(); // 新图必然在最前，清掉筛选回到第一页看它
     loadAdhocRecent(0);
@@ -462,6 +470,8 @@ function renderAdhocResult(out) {
   $("#adhoc-result-summary").textContent =
     `${out.provider} · ${out.width} × ${out.height}px · 种子 ${out.seed}` +
     (out.model ? ` · ${out.model}` : "") +
+    (out.background ? ` · 背景 ${out.background}` : "") +
+    (out.output_format ? ` · ${out.output_format}` : "") +
     (out.cost != null ? ` · $${out.cost.toFixed(4)}` : "");
   $("#adhoc-result-log").textContent =
     `run_id: ${out.run_id}\n产物: ${out.image_path}\nmanifest: ${out.manifest_path}` +
@@ -603,7 +613,7 @@ async function loadAdhocRecent(page = adhocRecentState.page) {
       }
       const meta = document.createElement("div");
       meta.className = "image-meta";
-      meta.innerHTML = `<span>${escapeHtml(rec.backend)} · ${escapeHtml(rec.aspect_ratio)}</span>
+      meta.innerHTML = `<span>${escapeHtml(rec.backend)}${rec.background === "transparent" ? " · 透明" : ""} · ${escapeHtml(rec.aspect_ratio)}</span>
         <span>${escapeHtml((rec.created_at || "").slice(5, 16))}</span>`;
       card.appendChild(meta);
       const p = document.createElement("p");
@@ -654,6 +664,8 @@ async function loadAdhocRecent(page = adhocRecentState.page) {
         $("#adhoc-aspect").value =
           ADHOC_ASPECTS.includes(rec.aspect_ratio) ? rec.aspect_ratio : $("#adhoc-aspect").value;
         if (rec.seed != null) $("#adhoc-seed").value = rec.seed;
+        if (rec.background) $("#adhoc-background").value = rec.background;
+        if (rec.output_format) $("#adhoc-output-format").value = rec.output_format;
       });
       actions.appendChild(reuseBtn);
       const delBtn = document.createElement("button");
