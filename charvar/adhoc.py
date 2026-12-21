@@ -48,7 +48,7 @@ Backend = Literal["comfyui", "openrouter", "dreamina"]
 _MAX_REFERENCES = 4
 
 # 画幅档位与 comfyui_exporter.SUPPORTED_ASPECT_RATIOS 一致（去掉 auto —— adhoc 没有景别概念）
-_ASPECT_RATIOS = ("1:1", "3:4", "4:5", "16:9", "4:3", "9:16", "2:3", "3:2", "21:9")
+_ASPECT_RATIOS = ("1:1", "3:4", "4:5", "16:9", "4:3", "9:16", "9:20", "2:3", "3:2", "21:9")
 _RESOLUTIONS = ("1k", "2k")
 
 
