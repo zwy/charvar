@@ -2710,6 +2710,107 @@ def costume_describe_cmd(
             typer.echo(line)
 
 
+@costume_app.command("convert")
+def costume_convert_cmd(
+    source_file: Optional[str] = typer.Argument(
+        None,
+        help="服装提示词来源：extract 卡片 JSON / 纯文本提示词（.txt/.md）；缺省或 - 读 stdin",
+    ),
+    display: str = typer.Option(
+        "", "--display",
+        help="目标展示形态：ghost=幽灵（隐形模特）/ flat_lay=平铺 / mannequin=假人台",
+    ),
+    image: Optional[list[str]] = typer.Option(
+        None, "--image",
+        help="服装原图路径（必填，可重复 ≤4）：原图是视觉事实；需视觉模型，当前模型不支持视觉时用 --model 指定",
+    ),
+    model: Optional[str] = typer.Option(
+        None, "--model", help="LLM 模型覆盖（用 --image 而当前模型不支持视觉时换成视觉模型）",
+    ),
+    out: Optional[Path] = typer.Option(None, "--out", help="把提示词写入文件（缺省打印到 stdout）"),
+    json_out: bool = typer.Option(False, "--json", help="JSON 输出（prompt/display/warnings/image_used/image_count）"),
+) -> None:
+    """服装原图 + 该图提示词 → 幽灵/平铺/人台制图提示词（只出提示词，不出图，不落 DB/runs）。
+
+    把已有服装图及其文生图提示词转化成目标展示形态的制图提示词
+    （costume_prompts.ref_prompt 口径，英文单段 t2i prompt）：
+    ghost=隐形模特（幽灵图）/ flat_lay=平铺俯拍 / mannequin=假人台。
+    原图是视觉事实（件数/款式/配色/材质/图案/配件），提示词补充细节，冲突以原图为准。
+    默认 stdout 只输出提示词本身（可管道接 charvar image），说明与警告写 stderr。
+    """
+    from charvar import costume_convert
+    from charvar import llm as llm_service
+    from charvar import settings_service
+
+    if display not in costume_convert.DISPLAY_CHOICES:
+        _die(
+            "--display 必填："
+            f"{'/'.join(costume_convert.DISPLAY_CHOICES)}"
+            f"（收到：{display or '空'}）"
+        )
+    images = list(image or [])
+    if not images:
+        _die("要转化的服装原图：至少给一张 --image <服装图>")
+    if len(images) > costume_convert.MAX_IMAGES:
+        _die(f"--image 最多 {costume_convert.MAX_IMAGES} 张")
+
+    if source_file not in (None, "-"):
+        src_path = Path(source_file)
+        if not src_path.is_file():
+            _die(f"来源文件不存在：{src_path}")
+        try:
+            raw_text = src_path.read_text(encoding="utf-8")
+        except OSError as exc:
+            _die(f"无法读取来源文件 {src_path}：{exc}")
+    elif sys.stdin.isatty():
+        _die("要转化的服装提示词：传文件路径或从 stdin 喂入（charvar costume convert <提示词文件> --display ghost --image <服装图>）")
+    else:
+        raw_text = sys.stdin.read()
+    try:
+        source = costume_convert.parse_source(raw_text)
+    except ValueError as exc:
+        _die(str(exc))
+
+    data_urls: list[str] = []
+    for item in images:
+        img_path = Path(item)
+        if not img_path.is_file():
+            _die(f"服装原图不存在：{img_path}")
+        try:
+            data_urls.append(costume_convert.image_data_url(img_path))
+        except Exception as exc:  # noqa: BLE001 - 图片损坏要友好报错
+            _die(f"服装原图无法读取（{img_path}）：{exc}")
+
+    with storage.connect() as conn:
+        config = settings_service.llm_overrides(conn)
+    try:
+        result = costume_convert.generate_costume_prompt(
+            source=source,
+            display=display,
+            image_data_urls=data_urls,
+            model=model,
+            config=config,
+        )
+    except llm_service.LLMError as exc:
+        _die(f"LLM 调用失败：{exc}（--image 需要视觉模型：可用 --model 指定支持视觉的模型）")
+    except ValueError as exc:
+        _die(f"转化结果不合格：{exc}")
+
+    if json_out:
+        typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+        return
+
+    notes = costume_convert.format_notes(result)
+    if out is not None:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(result["prompt"] + "\n", encoding="utf-8")
+        typer.secho(f"已写入 → {out}", fg=typer.colors.GREEN, err=True)
+        typer.secho(notes, err=True)
+        return
+    typer.secho(notes, err=True)
+    typer.echo(result["prompt"])
+
+
 @costume_app.command("export")
 def costume_export_cmd(
     ref: str = typer.Argument(..., help="条目引用（source/item 或裸 item）"),

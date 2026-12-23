@@ -176,6 +176,7 @@ charvar tts openrouter                      # 文本 → 语音（同步）
 charvar recipes list|run|status             # 配方执行（--continue 续跑检查点）
 charvar pose action|prompt|describe         # 姿势库动作描述（docs/姿势库.md）
 charvar costume prompt|import               # 服饰库（docs/服饰库.md）
+charvar costume convert <提示词> --display ghost|flat_lay --image <服装图>  # 服装图+提示词 → 幽灵/平铺制图提示词
 charvar face import|list                    # 人脸库（docs/人脸库.md）
 charvar overlay <run_id> --overlay <preset> # 贴字（docs/贴字与服饰预设.md）
 charvar extract <帖子原文.txt>               # 帖子原文 → 提示词卡片（title/tags/raw_prompt/keypoints_prompt）

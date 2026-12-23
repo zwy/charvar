@@ -1,6 +1,6 @@
 {
   "name": "charvar-skill",
-  "version": "1.23.0",
+  "version": "1.24.0",
   "updated": "2026-12-23",
   "description": "按提示词实际出图/出视频/出动画的 Claude Code skill：ComfyUI、OpenRouter、即梦三条通路（OpenRouter 支持透明背景 transparent 与输出格式 output_format，做无背景贴纸）+ 视频/图片放大（SeedVR2/FFmpeg）+ OpenRouter 语音（TTS）+ 音乐（Lyria 3）+ 动画 GIF（gpt-image-2.6）+ 主体档案 CLI + 提示词提取（帖子原文 → 结构化卡片 extract；图片无提示词用 --image 反推）+ 帖子结构化分类（classify）+ 角色设定图提示词（subject sheet 四/六视图）。",
   "entrypoint": "SKILL.md",
@@ -16,6 +16,11 @@
     "note": "本 skill 无自带脚本；由仓库级 tests/test_skills.py 校验 frontmatter、版本同步与文件清单。"
   },
   "history": [
+    {
+      "version": "1.24.0",
+      "updated": "2026-12-23",
+      "note": "新增 charvar costume convert <提示词> --display ghost|flat_lay|mannequin --image <服装图>：服装原图 + 该图提示词 → 幽灵/平铺/人台制图提示词（只输出英文单段 t2i 提示词，不落 DB/runs；原图视觉事实优先、提示词补细节、冲突以原图为准；平铺按 Flat lay clothing product photography... 规范结构、幽灵按 Ghost mannequin product photography... 头锚与无头无身边界句、人台按自建库 ref_prompt 写法；含头锚/边界句/滤镜词/中文软告警）。细则 docs/服饰库.md。"
+    },
     {
       "version": "1.23.0",
       "updated": "2026-12-23",

@@ -5,7 +5,7 @@ description: Generate images/videos/audio with the charvar project's ComfyUI, Op
 
 # charvar 生图
 
-版本：1.23.0  
+版本：1.24.0  
 更新：2026-12-23
 
 通过 charvar 项目的 CLI 出图。三条后端：**comfyui**（本机/局域网 ComfyUI）、
@@ -398,8 +398,7 @@ PY
   人设配饰取景内保留、服装穿好、画风锁定、去滤镜/CCD/低画质词、鞋袜照搬 `<image1>`（赤足不补鞋）；
   `--requirement "不穿鞋"`（可重复，最高优先级；本槽位不展示的部位自动忽略）。
 - **即梦长度警告**：起草稿常超即梦 text2image 1592 / image2image 1992 字符上限，推即梦前先压缩过线。
-- LLM 配置与 `subject derive` 同链路（`LLM_API_KEY` 等，见排错表）。
-- `--out`：单槽=文件路径；`--all` 时要目录，落 `<kind>.txt`。完整参数见 `references/cli.md`。
+- LLM 配置与 `subject derive` 同链路（`LLM_API_KEY` 等，见排错表）；`--out`：单槽=文件路径，`--all` 时要目录落 `<kind>.txt`；完整参数见 `references/cli.md`。
 
 ## 角色设定图提示词（subject sheet；kp/raw → 四视图/六视图提示词）
 
@@ -453,6 +452,7 @@ LLM 保留身份/服装/配饰/画风事实（人设相关的墨镜/头盔等一
 
 ## 版本记录
 
+1.24.0（2026-12-23）：新增 `charvar costume convert <提示词> --display ghost|flat_lay|mannequin --image <服装图>`：服装原图 + 该图提示词 → 幽灵/平铺/人台制图提示词（只输出英文单段 t2i 提示词，不落 DB/runs；原图视觉事实优先、提示词补细节、冲突以原图为准；平铺按 `Flat lay clothing product photography...` 规范结构、幽灵按 `Ghost mannequin product photography...` 头锚与无头无身边界句、人台按自建库 ref_prompt 写法；含头锚/边界句/滤镜词/中文软告警）。细则 docs/服饰库.md。
 1.23.0（2026-12-23）：`charvar subject prompt` 槽位提示词按服饰/画风新规则优化：共享规则（画风固定、去滤镜/CCD/低画质词、服装穿好、人设配饰取景内保留、服饰照搬 `<image1>`/赤足不补鞋、character_sheet 按场景补鞋袜）＋每槽位取景范围（headshot 只写腰部以上、portrait 只写锁骨以上不写衣物、behind 只写背面不写表情与正面五官、side 只写侧面可见项、front 完整全身）；新增 `--requirement` 用户补充要求（可重复，最高优先级，槽位不展示的部位自动忽略）。细则 docs/槽位图出图.md。
 1.22.0（2026-12-23）：`charvar subject sheet` 服饰/画风策略加强：人设相关配饰与装备（墨镜/头盔等）一律保留；服装须正常完整穿好（去掉滑落/半脱/抱在手里/撩起等状态，穿戴在身上保留、手持抱着去掉）；画风按优先级锁定并去掉滤镜/CCD/低画质等后期画质词；补全按场景补鞋袜（泳装/内衣/睡衣/赤足场景不补鞋袜，不改变服装类别与暴露度）；优先级统一为用户补充要求 > 角色档案 > 原图 > 原提示词；新增 `--requirement` 用户补充要求（可重复，最高优先级）；建议长度放宽到 450–900 汉字 / 300–550 英文词，偏长软告警阈值 3200；新增滤镜词、filled 缺 basis、要求未落实等软告警。细则 docs/角色设定图提示词.md。
 1.21.0（2026-12-23）：`charvar extract` 新增图片反推通路 `--image <图片>`：给一张没有提示词的图片，走多模态 LLM 反推同一套 5 字段卡片（title/tags/kind 恒 image/raw_prompt 新写的完整提示词/keypoints_prompt 全中文结构化分段）。`--lang en|zh`（缺省 en）选 raw_prompt 语言；`--model` 指定视觉模型；图片走 reference_images 预处理（长边 1024 / JPEG q85）；不复刻签名水印、不臆测生成模型 tag；`--signature` 仅文本模式。细则 docs/提示词提取.md。

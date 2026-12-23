@@ -317,6 +317,42 @@ SSE 流收完才返回，整曲可能要几分钟。流派/节奏/乐器/是否�
 `auto/transparent/opaque`）。
 参数：`--refresh`（忽略本地缓存重拉）、`--json`（原始目录）。
 
+## charvar costume convert〈服装图 + 提示词 → 幽灵/平铺/人台制图提示词〉
+
+把已有的服装图及其文生图提示词转化成目标展示形态的**制图提示词**（`ref_prompt` 口径，英文单段
+t2i prompt）。**只输出提示词**，不出图、不落 DB、不落 runs 表 —— 默认 stdout 只放提示词本身
+（可管道接 `charvar image`），说明/警告写 stderr。实现：`charvar/costume_convert.py`。
+
+```bash
+~/.local/bin/charvar costume convert outfit_prompt.txt --display ghost --image outfit.jpg
+~/.local/bin/charvar costume convert card.json --display flat_lay --image outfit.jpg --out ref.txt
+cat prompt.txt | ~/.local/bin/charvar costume convert - --display ghost --image outfit.jpg --json
+```
+
+| 参数 | 说明 |
+|---|---|
+| `<来源文件>` | 纯文本提示词 / `extract --image` 的卡片 JSON（raw+keypoints 一起给 LLM）/ `costume prompt-text` 原文；缺省或 `-` 读 stdin |
+| `--display` | **必填**：`ghost` 幽灵（隐形模特）/ `flat_lay` 平铺俯拍 / `mannequin` 假人台 |
+| `--image` | 服装原图，**必填**，可重复 ≤4：原图是视觉事实；需视觉模型，必要时 `--model` 指定 |
+| `--model` | LLM 模型覆盖（视觉模型） |
+| `--out` / `--json` | 写提示词到文件；`--json` 输出 `{prompt, display, warnings, image_used, image_count}` |
+
+- 原图是视觉事实（件数/款式/配色/材质/图案/配件/开合状态），文字提示词补充细节，冲突以原图为准；
+  只保留服装与配件，不增删件、不发明配件；画风/质感跟随原图（实拍→写实商品摄影，动漫→动漫插画），
+  不写滤镜/CCD/低画质等词；输出英文单段。
+- `flat_lay`：头锚 `Flat lay clothing product photography, top-down view, on a pure white background:`
+  + 逐件清单（鞋袜量词锚 `a pair of …`/`exactly two stockings`）+ 平铺规则 + 方向 + 光影 +
+  边界 `No people, no mannequin, no hangers, no text.` + 长度锚。
+- `ghost`：头锚 `Ghost mannequin product photography, front view, on a pure white background:` +
+  整套服装/配饰清单 + 立体形态悬空陈列 + 完整入镜居中 + 纯白无缝背景/柔和影棚光 + 边界
+  `No person, no head, no face, no skin, no body, no mannequin, no hangers, no text, no watermark.`
+- `mannequin`：`Apparel design illustration of … Shown worn on a headless, faceless mannequin torso …`
+  （与自建人台库 ref_prompt 写法一致）。
+- 校验：剥围栏/前缀、砍 Negative Prompt 段、长度 40–4000；出现 `<imageN>`/`参考图`/`原图` 判不合格；
+  软告警：含中文、滤镜画质词、偏长、缺头锚/边界句、flat_lay 残留 `wearing`。
+- 产物可 `charvar costume ref-prompt <ref> --set "$(...)"` 入库后 `charvar costume regen <ref>` 出图；
+  细则见仓库 `docs/服饰库.md`「制图提示词转化」。
+
 ## charvar extract〈帖子原文 / 图片 → 提示词卡片〉
 
 用 LLM 从一段帖子原文（X 等社交帖，混着闲聊 / hashtag / 发布说明）里提取可复用的
