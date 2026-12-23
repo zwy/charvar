@@ -1,6 +1,6 @@
 {
   "name": "charvar-skill",
-  "version": "1.21.0",
+  "version": "1.22.0",
   "updated": "2026-12-23",
   "description": "按提示词实际出图/出视频/出动画的 Claude Code skill：ComfyUI、OpenRouter、即梦三条通路（OpenRouter 支持透明背景 transparent 与输出格式 output_format，做无背景贴纸）+ 视频/图片放大（SeedVR2/FFmpeg）+ OpenRouter 语音（TTS）+ 音乐（Lyria 3）+ 动画 GIF（gpt-image-2.6）+ 主体档案 CLI + 提示词提取（帖子原文 → 结构化卡片 extract；图片无提示词用 --image 反推）+ 帖子结构化分类（classify）+ 角色设定图提示词（subject sheet 四/六视图）。",
   "entrypoint": "SKILL.md",
@@ -16,6 +16,11 @@
     "note": "本 skill 无自带脚本；由仓库级 tests/test_skills.py 校验 frontmatter、版本同步与文件清单。"
   },
   "history": [
+    {
+      "version": "1.22.0",
+      "updated": "2026-12-23",
+      "note": "charvar subject sheet 服饰/画风策略加强：人设相关配饰与装备（墨镜/头盔等）一律保留；服装须正常完整穿好（去掉滑落/半脱/抱在手里/撩起等状态，穿戴在身上保留、手持抱着去掉）；画风按优先级锁定并去掉滤镜/CCD/低画质等后期画质词；补全按场景补鞋袜（泳装/内衣/睡衣/赤足场景不补鞋袜，不改变服装类别与暴露度）；优先级统一为用户补充要求 > 角色档案 > 原图 > 原提示词；新增 --requirement 用户补充要求（可重复，最高优先级，JSON 回显 requirement 字段）；建议长度放宽到 450–900 汉字 / 300–550 英文词，偏长软告警阈值 3200；新增滤镜词、filled 缺 basis、要求未落实等软告警。细则 docs/角色设定图提示词.md。"
+    },
     {
       "version": "1.21.0",
       "updated": "2026-12-23",

@@ -213,12 +213,16 @@ charvar subject sheet <kp/raw/卡片.json>     # kp/raw → 主体设定图提�
 
 ```bash
 charvar subject sheet kp.txt                           # stdout 只输出提示词，编辑说明写 stderr
-charvar subject sheet card.json --views 6 --json       # prompt/filled/removed/assumptions/warnings
+charvar subject sheet card.json --views 6 --json       # prompt/filled/removed/assumptions/warnings/requirement
 charvar subject sheet kp.txt --image orig.jpg          # 原图垫给多模态 LLM 当视觉事实（不进成稿）
+charvar subject sheet kp.txt --requirement "不穿鞋"     # 用户补充要求（可重复，最高优先级）
 ```
 
-- LLM 保留身份/服装/画风事实，去掉场景/摆拍动作/手持道具/镜头构图/氛围光影，按已有设定协调补全
-  半身提示词缺的下装鞋袜（没把握的进 `assumptions`）；`--subject` 可挂主体档案作人设约束。
+- LLM 保留身份/服装/配饰/画风事实（人设相关的墨镜/头盔等一律保留；服装须正常穿好，不留滑落/抱在手里），
+  去掉场景/摆拍动作/手持道具/镜头构图/氛围光影/滤镜 CCD 低画质词；补全按场景补鞋袜（泳装/内衣/睡衣
+  赤足），不改变服装类别与暴露度；优先级：用户补充要求 > 角色档案 > 原图 > 原提示词。
+  `--requirement` 可写加道具、换衣服、改鞋/不穿鞋、摘墨镜、改画风等，非必填。
+  `--subject` 可挂主体档案作人设约束。
 - 出图建议画幅：四视图 `--aspect 16:9`、六视图 `--aspect 4:3`（三列两行每格近方形）。
 - 版式规则、软告警与实测经验见 [docs/角色设定图提示词.md](docs/角色设定图提示词.md)；
   CLI 用法同步在 `skills/charvar-skill`。

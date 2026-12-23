@@ -585,6 +585,7 @@ LLM 一次起草一个槽位的图片提示词：character_sheet / headshot / po
 ~/.local/bin/charvar subject sheet kp.txt
 ~/.local/bin/charvar subject sheet card.json --json
 ~/.local/bin/charvar subject sheet kp.txt --image orig.jpg --subject <id|yaml> --model <视觉模型>
+~/.local/bin/charvar subject sheet kp.txt --requirement "加一顶草帽" --requirement "不穿鞋"
 ```
 
 | 参数 | 说明 |
@@ -594,14 +595,22 @@ LLM 一次起草一个槽位的图片提示词：character_sheet / headshot / po
 | `--views` | 视图数：`4`（默认：左放大正面半身像 + 右正/侧/背三全身）/ `6`（两行三列六格：上排正/侧/背三全身 + 下排正/侧/背三半身像，纯白/浅灰背景（与四视图一致）；**出图建议 `--aspect 4:3`**，四视图用 16:9） |
 | `--lang` | `zh` / `en` / `any`（缺省，跟随原提示词语言） |
 | `--subject` | 可选：主体档案 YAML 路径或已入库 id（人设约束，补全与冲突时以档案为准） |
+| `--requirement` | 可选，可重复（多条按换行拼接，上限 2000 字符）：**用户补充要求**，最高优先级；可写加道具 / 换衣服 / 改鞋或不穿鞋 / 摘墨镜 / 改画风等，冲突时以它为准并记入 `assumptions` |
 | `--model` | LLM 模型覆盖（垫图需视觉模型） |
-| `--out` / `--json` | 写提示词到文件；`--json` 输出 `prompt/filled/removed/assumptions/warnings/views/language/image_used` |
+| `--out` / `--json` | 写提示词到文件；`--json` 输出 `prompt/filled/removed/assumptions/warnings/requirement/views/language/image_used` |
 
-- LLM 编辑任务：保留身份/服装/画风事实；去掉场景/摆拍动作/手持道具/镜头构图/氛围光影/签名水印；
-  按已有设定协调补全半身提示词缺的下装袜鞋等（没把握的进 `assumptions`）；套四视图或六视图版式。
+- **优先级**：用户补充要求 > 角色档案 > 原图 > 原提示词；冲突按此链执行并记入 `assumptions`。
+- LLM 编辑任务：保留身份/服装/配饰/画风事实——**人设相关的配饰与装备（墨镜、头盔等）一律保留**；
+  **服装须正常完整穿好**（不允许滑落/半脱/抱在手里/撩起等）；去掉场景/摆拍动作/手持道具/镜头构图/
+  氛围光影/签名水印/滤镜 CCD 低画质等后期画质词；**画风按优先级锁定**、成稿带明确画风句、不混搭不漂移；
+  按已有设定协调补全半身提示词缺的下装袜鞋等：**不改变原服装类别/风格/暴露度**，鞋袜按场景补
+  （泳装/内衣/睡衣/赤足设定 → 赤足不补鞋袜；其他正常补全套同风格鞋袜）；没把握的进 `assumptions`；
+  套四视图或六视图版式。`filled` 每条须带 `basis`。
 - 六视图：`--views 6`，成稿写「两行三列共 6 个描绘」、禁用「六视图/六个视图」措辞；
-- 确定性校验：去代码围栏与误加的 Negative Prompt 段；长度 60–4000 字符；成稿出现
-  `<imageN>` / 参考图 判不合格（纯文生图）。软告警：版式关键词缺失 / 偏长 / 语言不符。
+- 确定性校验：去代码围栏与误加的 Negative Prompt 段；长度 60–4000 字符（建议 450–900 汉字 /
+  300–550 英文词）；成稿出现 `<imageN>` / 参考图 判不合格（纯文生图）。软告警：版式关键词缺失 /
+  > 3200 字符偏长 / 语言不符 / 成稿出现滤镜、CCD、低画质等拍摄后期画质词 / `filled` 缺 `basis` /
+  给了 `--requirement` 但 filled/removed/assumptions 全空。
 - 依赖 LLM 配置（同 `subject derive`，见「相关环境变量」的 `LLM_*` 行）；细则见仓库
   `docs/角色设定图提示词.md`。
 

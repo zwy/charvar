@@ -137,8 +137,10 @@ LANGUAGE_CHOICES: tuple[str, ...] = ("zh", "en", "any")
 
 MAX_SOURCE_CHARS = 12000
 MAX_PROMPT_CHARS = 4000
+WARN_PROMPT_CHARS = 3200
 MIN_PROMPT_CHARS = 60
 MAX_IMAGES = 4
+MAX_REQUIREMENT_CHARS = 2000
 # 垫图给 LLM 视觉输入用的压缩规格（复用 reference_images 同一套逻辑）：
 # 出图参考图的 1536/q88 对视觉模型没必要（实测一张 864×1536 154KB 的 webp 转完 181KB 反而更大）；
 # 1024/q85 实测 80KB，服装/配饰/脸部细节仍清晰。
@@ -151,6 +153,20 @@ _NEGATIVE_RE = re.compile(
     r"^\s*(negative\s*prompt|负向提示词|反向提示词|负面提示词|负向\s*prompt)\s*[:：]", re.IGNORECASE
 )
 _LABEL_PREFIX_RE = re.compile(r"^(prompt|提示词|设定图提示词|角色设定图提示词)\s*[:：]\s*", re.IGNORECASE)
+
+# 拍摄/后期/画质词（软告警）：设定图里应去掉；画风类别词（摄影/动漫/插画等）不在此列
+_FILTER_TERMS: tuple[tuple[str, str], ...] = (
+    ("滤镜", r"滤镜|\bfilters?\b|\bfiltered\b"),
+    ("CCD", r"\bccd\b"),
+    ("Lomo", r"\blomo\b"),
+    ("HDR", r"\bhdr\b"),
+    ("美颜/磨皮", r"美颜|磨皮|\bskin smoothing\b"),
+    ("低画质", r"低画质|低清|\blowres\b|\blow[- ]quality\b|\blow[- ]resolution\b"),
+    ("压缩", r"压缩|\bjpeg artifacts?\b|\bcompression artifacts?\b"),
+    ("噪点/颗粒", r"噪点|颗粒|\bnoise\b|\bgrain\b"),
+    ("模糊", r"模糊|\bblurry\b|\bblur\b"),
+    ("调色", r"调色|\bcolor grading\b"),
+)
 
 _SCHEMA: dict = {
     "type": "object",
@@ -265,6 +281,7 @@ def _brief(
     lang: str,
     has_images: bool,
     profile_text: str = "",
+    requirement: str = "",
 ) -> str:
     layout = VIEW_LAYOUTS[views]
     meta = VIEW_META[views]
@@ -273,6 +290,13 @@ def _brief(
         "例如半身人像、带手持物的摆拍图）改写成一张可直接提交给文生图模型的"
         f"【主体角色设定图（{views} 视图）】提示词。\n",
     ]
+    if requirement.strip():
+        parts.append(
+            "【用户补充要求】（最高优先级：必须逐条落实。与其他材料或编辑规则冲突时以本要求为准，"
+            "并在 assumptions 里说明覆盖了哪条；用户指定保留/添加的道具、衣物、鞋履、画风，"
+            "即使原本属于要去掉或不允许的内容，也按用户要求执行）\n"
+            f"{requirement.strip()}"
+        )
     if profile_text:
         parts.append(
             "【角色档案】（人设约束，权威；style_lock/identity_lock/outfit_lock/body_lock "
@@ -283,7 +307,8 @@ def _brief(
         parts.append(
             "【原图】附带的图片是原提示词对应的成图（可能带场景、摆拍姿势，或被裁成半身/近景）。"
             "原图是角色外观的视觉事实来源：脸型五官、发型发色、肤色妆容、体态、"
-            "服装款式与配色材质、配饰位置以原图为准；文字与原图冲突时以原图为准并在 assumptions 里说明；"
+            "服装款式与配色材质、配饰位置以原图为准；文字与原图冲突时按优先级取"
+            "（用户补充要求 > 角色档案 > 原图 > 原提示词）并在 assumptions 里说明；"
             "原图里被裁掉、被遮挡或看不清的部位（如半身图的下半身）照样按下面的补全规则处理。"
             "不要照搬原图的场景、姿势、构图、光影与道具。"
         )
@@ -293,22 +318,44 @@ def _brief(
         "（每件单品的款式、配色、面料、层次、穿着位置，鞋袜与配饰）；画风与画面质感"
         "（真人摄影/动漫/插画，写实度、皮肤与发丝质感等）。原提示词里写明的身份和服装事实"
         "不得改变、不得删减。\n"
+        "   与角色人设/身份相关的配饰与装备（墨镜、头盔、面具、护目镜、帽子、头饰、耳饰、项链、"
+        "眼镜、手套、腰带、丝袜等）一律保留，写清款式、材质、佩戴位置，不因设定图要露脸而自行摘掉。\n"
         "2. 去掉不属于角色本身的内容：场景与环境、摆拍动作姿势（坐、躺、倚靠、交叉腿、抬手、"
         "扶眼镜、碰脸、撩发等）、"
         "手持物与道具（手机、咖啡杯、包、书、笔、伞等）、镜头与构图（景别、机位、焦段、角度、"
         "画幅比例、景深）、氛围光影（时间、天气、灯光氛围）、签名/水印/文字/logo。"
         "设定图统一改为：自然站姿、双臂自然垂下、双手放松，中性纯色背景、均匀平光。"
-        "服装穿搭的一部分（耳饰、项链、眼镜、手套、腰带、丝袜、头饰、发饰等）保留，写清位置与款式；"
-        "仅作为摆拍道具出现的物件（手持的手机、杯子、提包等）去掉。\n"
-        "3. 补全缺失（核心任务）：原提示词没写到或被裁掉的内容要补全，使全身角色成立——"
+        "服装穿着状态：服装一律正常、完整、穿好——不允许外套滑落/半脱/挂在胳膊上、衣服抱在手里、"
+        "衣摆裙摆撩起掀起、解开/褪下、叼着衣物配饰这类写真式穿法；本来就是款式设计的"
+        "（披肩、开衫敞开穿、露肩/挂脖设计）不算滑落，按设计保留，拿不准时按正常穿好写。"
+        "配饰与装备同样戴好（墨镜戴上而不是拿在手里）。抱在手里或搭在手臂上的衣物："
+        "属于原穿搭一部分的改为正常穿在身上；纯道具则去掉并记入 removed。"
+        "穿戴/佩挂在身上的一律保留（含斜挎包、背包）；手持、抱着、倚靠放置的去掉"
+        "（用户补充要求指定的除外）。\n"
+        "3. 画风与画面质量：画风按优先级取——用户补充要求指定的画风 > 角色档案 style_lock > "
+        "原图所见 > 原提示词；成稿必须带一句明确的画风与质感描述（写实度、笔触/渲染质感），"
+        "全图统一，不混搭、不漂移；原提示词没写画风且没给图时，按文字用简洁中性画风并在 "
+        "assumptions 里说明。去掉拍摄后期与画质词：滤镜、CCD、胶片滤镜、复古滤镜、Lomo、美颜、"
+        "磨皮、低画质、低清、压缩、噪点、颗粒、模糊、HDR、调色；保留画风类别词"
+        "（真人摄影、胶片摄影、动漫、插画、3D、水彩等）。\n"
+        "4. 补全缺失（核心任务）：原提示词没写到或被裁掉的内容要补全，使全身角色成立——"
         "最常见的是半身/近景提示词缺下装（裙/裤）、袜子、鞋子、外套，或只写「美女」而缺"
         "具体发型/年龄/气质。补全必须与已有设定协调：沿用原有配色与主题意象、同一时代与风格、"
         "同一材质与精致度，自然融入，不引入与已有服装冲突的元素；补全是合理提案，不是新增设定。"
-        "没有把握的补全写进 assumptions。\n"
-        "4. 角色档案（若给了）是权威：与原提示词冲突时以档案为准；档案未覆盖的部分按原提示词"
-        "与上述规则处理；不得改写或删减档案已有的锁定设定。\n"
-        f"5. 设定图版式（必须逐条落实，描绘数量与排布顺序不得改）：\n{layout}\n"
-        "6. 成稿要求：\n"
+        "补全不得改变原服装类别、风格与暴露度（泳装还是泳装、内衣还是内衣，不擅自加外搭/长裤/"
+        "多余遮挡，也不把日常装改成暴露装）。鞋袜按场景补：\n"
+        "   - 泳装 / 比基尼 / 泳装秀 / 海滩：赤足，不补鞋袜（原设定已有鞋除外）；\n"
+        "   - 内衣 / 内衣秀 / 睡衣 / 居家服 / 浴袍：赤足（或原设定已有拖鞋），不补鞋袜、不加外搭；\n"
+        "   - 原设定明确赤足 / 裸足 / barefoot：保持赤足，不补任何鞋袜；\n"
+        "   - 其他日常 / 正装 / 校园 / 和风 / 奇幻 / 运动：正常补全套，鞋袜与服装同风格同配色"
+        "（通勤高跟/乐福鞋、校园玛丽珍、和风木屐、奇幻长靴、运动鞋；丝袜/短袜/足袋按风格）；\n"
+        "   拿不准的补全写进 assumptions；不确定时宁简勿繁，不加明显不属于体系的配饰。\n"
+        "5. 优先级与权威：用户补充要求（若给了）> 角色档案 > 原图 > 原提示词。角色档案是权威"
+        "（style_lock/identity_lock/outfit_lock/body_lock），与原提示词或原图冲突时以档案为准；"
+        "档案未覆盖的部分按原图、原提示词与上述规则处理；不得改写或删减档案已有的锁定设定。"
+        "任何冲突都按上述优先级执行，并在 assumptions 里记一句。\n"
+        f"6. 设定图版式（必须逐条落实，描绘数量与排布顺序不得改）：\n{layout}\n"
+        "7. 成稿要求：\n"
         "   - prompt 字段是一段可直接提交给文生图模型的完整提示词，自含全部信息；\n"
         "   - 版式前置与收束（实测图像模型对首尾最敏感）：第一句先交代设定图类型与版式"
         f"（{meta['arrangement']}），接着写角色外观与服装，结尾再用一两句重申版式护栏"
@@ -321,11 +368,13 @@ def _brief(
         "（如「画面中不出现文字、水印或 logo」）；\n"
         "   - 不提及「原提示词」「原图」，直接描述最终画面；\n"
         f"   - 语言：{_language_rule(lang)}；\n"
-        f"   - 建议长度 300–700 个汉字或 200–400 个英文词（尽量精炼，不要复述无关细节），硬上限 {MAX_PROMPT_CHARS} 字符。\n"
-        "7. 另外用 JSON 报告编辑动作（中文、简短）：\n"
+        f"   - 建议长度 450–900 个汉字或 300–550 个英文词（服饰细节要写清，不要复述无关细节），硬上限 {MAX_PROMPT_CHARS} 字符。\n"
+        "8. 另外用 JSON 报告编辑动作（中文、简短）：\n"
         "   - filled：补全了哪些部位/设定，每条 {\"part\": \"如 下装\", \"detail\": \"补了什么\", "
-        "\"basis\": \"补全依据，如 与上衣同色系缎面短裙，延续礼服质感\"}；\n"
+        "\"basis\": \"补全依据，如 与上衣同色系缎面短裙，延续礼服质感\"}，basis 必填；\n"
         "   - removed：去掉了哪些内容，每条 {\"item\": \"如 手机\", \"reason\": \"为什么去掉\"}；\n"
+        "   - 用户补充要求的每处改动都逐条记入 filled（basis 写「用户要求：…」）或 removed；"
+        "无法同时满足或冲突的写进 assumptions；\n"
         "   - assumptions：哪些是不确定的提案（没有就空数组 []）。\n"
         '只输出 JSON：{"prompt": "…", "filled": [], "removed": [], "assumptions": []}'
     )
@@ -339,6 +388,7 @@ def build_messages(
     lang: str = "any",
     image_data_urls: list[str] | None = None,
     profile: SubjectProfile | None = None,
+    requirement: str = "",
 ) -> list[dict]:
     """组装 LLM messages（单条 user：文本 + 可选多张原图 image_url）。"""
     if views not in VIEW_LAYOUTS:
@@ -352,8 +402,16 @@ def build_messages(
     profile_text = (
         json.dumps(profile.model_dump(), ensure_ascii=False, indent=1) if profile is not None else ""
     )
+    req = str(requirement or "").strip()
+    if len(req) > MAX_REQUIREMENT_CHARS:
+        req = req[:MAX_REQUIREMENT_CHARS] + "\n…（已截断）"
     text = _brief(
-        source, views=views, lang=lang, has_images=bool(urls), profile_text=profile_text
+        source,
+        views=views,
+        lang=lang,
+        has_images=bool(urls),
+        profile_text=profile_text,
+        requirement=req,
     )
     content: list[dict] = [{"type": "text", "text": text}]
     for url in urls:
@@ -460,8 +518,16 @@ def quality_warnings(prompt: str, *, views: int = 4, lang: str = "any") -> list[
             warnings.append(
                 "未见「两行三列 / 6 个描绘」版式关键词（六视图版式要求 2 行 × 3 列共 6 格）"
             )
-    if len(prompt) > 2400:
-        warnings.append(f"提示词 {len(prompt)} 字符，偏长（建议 ≤ 2400，过长容易稀释版式要求）")
+    if len(prompt) > WARN_PROMPT_CHARS:
+        warnings.append(
+            f"提示词 {len(prompt)} 字符，偏长（建议 ≤ {WARN_PROMPT_CHARS}，过长容易稀释版式要求）"
+        )
+    filter_hits = [label for label, pattern in _FILTER_TERMS if re.search(pattern, low, re.IGNORECASE)]
+    if filter_hits:
+        warnings.append(
+            "成稿出现拍摄/后期/画质词（" + "、".join(filter_hits) + "）：设定图应去掉"
+            "（画风类别词如真人摄影/动漫/插画可保留）"
+        )
     if lang == "zh" and not _CJK_RE.search(prompt):
         warnings.append("--lang zh 但成稿里没有中文")
     if lang == "en" and _CJK_RE.search(prompt):
@@ -469,7 +535,9 @@ def quality_warnings(prompt: str, *, views: int = 4, lang: str = "any") -> list[
     return warnings
 
 
-def validate_result(data: dict, *, views: int = 4, lang: str = "any") -> dict:
+def validate_result(
+    data: dict, *, views: int = 4, lang: str = "any", requirement: str = ""
+) -> dict:
     """清洗 LLM 返回；prompt 不合格抛 ValueError。"""
     data = data if isinstance(data, dict) else {}
     prompt, clean_notes = clean_prompt(data.get("prompt") or "")
@@ -483,14 +551,25 @@ def validate_result(data: dict, *, views: int = 4, lang: str = "any") -> dict:
         raise ValueError(
             "成稿里出现 <imageN> / 参考图 引用：设定图提示词是纯文生图，不得依赖参考图"
         )
+    req = str(requirement or "").strip()
+    filled = _normalize_filled(data.get("filled"))
+    removed = _normalize_removed(data.get("removed"))
     assumptions = [str(x).strip() for x in _as_list(data.get("assumptions")) if str(x).strip()]
     warnings = quality_warnings(prompt, views=views, lang=lang) + clean_notes
+    missing_basis = sum(
+        1 for item in filled if (item["part"] or item["detail"]) and not item["basis"]
+    )
+    if missing_basis:
+        warnings.append(f"filled 有 {missing_basis} 条缺 basis（补全依据）")
+    if req and not filled and not removed and not assumptions:
+        warnings.append("给出了用户补充要求，但 filled/removed/assumptions 均为空：请确认要求是否已落实")
     return {
         "prompt": prompt,
-        "filled": _normalize_filled(data.get("filled")),
-        "removed": _normalize_removed(data.get("removed")),
+        "filled": filled,
+        "removed": removed,
         "assumptions": assumptions,
         "warnings": warnings,
+        "requirement": req,
     }
 
 
@@ -503,15 +582,22 @@ def generate_sheet_prompt(
     lang: str = "any",
     image_data_urls: list[str] | None = None,
     profile: SubjectProfile | None = None,
+    requirement: str = "",
     model: str | None = None,
     config: dict | None = None,
 ) -> dict:
-    """kp/raw 来源（+可选原图/主体档案）→ 设定图提示词（四/六视图）与编辑报告。
+    """kp/raw 来源（+可选原图/主体档案/用户补充要求）→ 设定图提示词（四/六视图）与编辑报告。
 
+    requirement：用户补充要求（非必填，最高优先级，可覆盖其他材料与编辑规则）。
     LLM 失败抛 llm.LLMError；输出不合格抛 ValueError。无随机源（起草性质调用）。
     """
     messages = build_messages(
-        source, views=views, lang=lang, image_data_urls=image_data_urls, profile=profile
+        source,
+        views=views,
+        lang=lang,
+        image_data_urls=image_data_urls,
+        profile=profile,
+        requirement=requirement,
     )
     data = llm.chat_json(
         messages,
@@ -520,7 +606,7 @@ def generate_sheet_prompt(
         schema=_SCHEMA,
         schema_name="subject_sheet_prompt",
     )
-    result = validate_result(data, views=views, lang=lang)
+    result = validate_result(data, views=views, lang=lang, requirement=requirement)
     result.update({"views": views, "language": lang, "image_used": bool(image_data_urls)})
     return result
 
@@ -529,8 +615,11 @@ def format_notes(result: dict) -> str:
     """编辑说明（stderr 用，中文多行文本）。"""
     head = f"已生成 {result.get('views', 4)} 视图设定图提示词（{len(result.get('prompt') or '')} 字符"
     head += "·已垫原图" if result.get("image_used") else ""
+    head += "·含用户补充要求" if result.get("requirement") else ""
     head += "）"
     lines = [head]
+    if result.get("requirement"):
+        lines.append(f"用户要求：{result['requirement']}")
     if result.get("filled"):
         lines.append("补全：")
         for item in result["filled"]:

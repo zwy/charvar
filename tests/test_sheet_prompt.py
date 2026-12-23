@@ -121,6 +121,33 @@ def test_brief_language_rules():
     assert "跟随原提示词" in any_
 
 
+def test_brief_clothing_and_quality_rules():
+    text = sheet_prompt.build_messages({"text": "x"})[0]["content"][0]["text"]
+    for phrase in (
+        "墨镜", "头盔", "一律保留",
+        "正常、完整、穿好", "滑落", "衣服抱在手里", "撩起掀起",
+        "滤镜", "CCD", "低画质", "不混搭、不漂移",
+        "泳装", "内衣", "赤足", "barefoot", "木屐",
+        "用户补充要求（若给了）> 角色档案 > 原图 > 原提示词",
+        "450–900", "300–550",
+        "用户补充要求",
+    ):
+        assert phrase in text, phrase
+    # 没给要求时不出现【用户补充要求】块
+    assert "【用户补充要求】" not in text
+    with_req = sheet_prompt.build_messages({"text": "x"}, requirement="加一顶草帽，不穿鞋")[
+        0
+    ]["content"][0]["text"]
+    assert "【用户补充要求】" in with_req and "加一顶草帽，不穿鞋" in with_req
+    assert "最高优先级" in with_req
+
+
+def test_brief_requirement_truncated():
+    long_req = "要求" * (sheet_prompt.MAX_REQUIREMENT_CHARS)
+    text = sheet_prompt.build_messages({"text": "x"}, requirement=long_req)[0]["content"][0]["text"]
+    assert "已截断" in text
+
+
 def test_brief_profile_block():
     profile = SubjectProfile(
         id="cafe_girl", name="咖啡女孩",
@@ -198,7 +225,21 @@ def test_validate_result_normalizes_and_keeps_notes():
     assert data["filled"][0] == {"part": "下装", "detail": "白裙", "basis": ""}
     assert data["filled"][1] == {"part": "", "detail": "裸字符串条目", "basis": ""}
     assert data["assumptions"] == ["提案一", "3"]
-    assert data["warnings"] == []
+    assert any("basis" in w for w in data["warnings"])
+    assert data["requirement"] == ""
+
+
+def test_validate_result_requirement_warnings_and_echo():
+    # 给了用户补充要求但三类回报全空 → 软告警；要求回显在结果里
+    data = sheet_prompt.validate_result(
+        _result(filled=[], removed=[], assumptions=[]), requirement="加一顶草帽"
+    )
+    assert data["requirement"] == "加一顶草帽"
+    assert any("用户补充要求" in w for w in data["warnings"])
+    # 有回报就不告警
+    clean = sheet_prompt.validate_result(_result(), requirement="加一顶草帽")
+    assert clean["requirement"] == "加一顶草帽"
+    assert not any("用户补充要求" in w for w in clean["warnings"])
 
 
 def test_clean_prompt_strips_fences_and_negative_section():
@@ -253,6 +294,24 @@ def test_layout_requires_front_bust_and_natural_expression():
     text = sheet_prompt.build_messages({"text": "x"})[0]["content"][0]["text"]
     for phrase in ("第一句先交代", "四视图", "双眼直视镜头", "表情自然放松", "正面全身像与左侧半身像是两个独立描绘"):
         assert phrase in text
+
+
+def test_quality_warnings_filter_terms():
+    warns = sheet_prompt.quality_warnings(_GOOD_PROMPT + " CCD 滤镜，低画质，颗粒感")
+    assert any("滤镜" in w and "CCD" in w and "低画质" in w for w in warns)
+    # 画风类别词不算滤镜词
+    ok = sheet_prompt.quality_warnings(_GOOD_PROMPT + " 真人摄影风格，胶片摄影质感")
+    assert not any("画质词" in w for w in ok)
+
+
+def test_quality_warnings_length_threshold_relaxed():
+    filler = "服装细节写清，" * 260  # ~1800 字 → 总长 ~2000+，旧阈值 2400 之内也仍不告警；这里验证新阈值 3200
+    mid = _GOOD_PROMPT + filler
+    assert len(mid) < sheet_prompt.WARN_PROMPT_CHARS
+    assert not any("偏长" in w for w in sheet_prompt.quality_warnings(mid))
+    long = mid + "细节丰富，" * 400
+    assert len(long) > sheet_prompt.WARN_PROMPT_CHARS
+    assert any("偏长" in w for w in sheet_prompt.quality_warnings(long))
 
 
 def test_quality_warnings_language_mismatch():
@@ -407,6 +466,31 @@ def test_cli_out_writes_file(_sheet_env, monkeypatch, tmp_path):
     assert result.exit_code == 0, result.output
     assert out.read_text(encoding="utf-8").strip() == _GOOD_PROMPT
     assert "已写入" in _stderr(result)
+
+
+def test_cli_requirement_option(_sheet_env, monkeypatch):
+    captured = _fake_chat_json(monkeypatch)
+    result = runner.invoke(
+        cli.app,
+        [
+            "subject", "sheet", "-", "--json",
+            "--requirement", "加一顶草帽",
+            "--requirement", "不穿鞋",
+        ],
+        input="一位美女\n",
+    )
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert data["requirement"] == "加一顶草帽\n不穿鞋"
+    text = captured["messages"][0]["content"][0]["text"]
+    assert "【用户补充要求】" in text and "加一顶草帽" in text and "不穿鞋" in text
+    # 非 JSON 模式下 stderr 也回显用户要求
+    _fake_chat_json(monkeypatch)
+    result = runner.invoke(
+        cli.app, ["subject", "sheet", "-", "--requirement", "摘掉墨镜"], input="一位美女\n"
+    )
+    assert result.exit_code == 0, result.output
+    assert "用户要求：摘掉墨镜" in _stderr(result)
 
 
 def test_cli_subject_profile_constraint(_sheet_env, monkeypatch, tmp_path):

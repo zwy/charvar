@@ -5,7 +5,7 @@ description: Generate images/videos/audio with the charvar project's ComfyUI, Op
 
 # charvar 生图
 
-版本：1.21.0  
+版本：1.22.0  
 更新：2026-12-23
 
 通过 charvar 项目的 CLI 出图。三条后端：**comfyui**（本机/局域网 ComfyUI）、
@@ -406,19 +406,21 @@ PY
 
 把一段带场景的成图提示词（x-post 的 `keypoints_prompt` / `raw_prompt` / `charvar extract`
 的卡片 JSON）改写成一张**主体角色设定图**的文生图提示词（默认四视图，`--views 6` 可选六视图）：
-LLM 保留身份/服装/画风事实，去掉场景/摆拍动作/手持道具/镜头构图/氛围光影，按已有设定协调补全
-半身提示词缺的下装袜鞋，套进版式——四视图：左侧放大正面半身像 + 右侧正/侧/背三个全身；
+LLM 保留身份/服装/配饰/画风事实（人设相关的墨镜/头盔等一律保留；服装须正常穿好，不留滑落/抱在手里），
+去掉场景/摆拍动作/手持道具/镜头构图/氛围光影/滤镜 CCD 低画质词；补全按场景补鞋袜（泳装/内衣/睡衣赤足），
+不改变服装类别与暴露度；优先级：用户补充要求 > 角色档案 > 原图 > 原提示词，套进版式——四视图：左侧放大正面半身像 + 右侧正/侧/背三个全身；
 六视图：两行三列（上排正/侧/背三个全身 + 下排正/侧/背三个半身像，纯白/浅灰背景与四视图一致，出图建议 `--aspect 4:3`）。
 **只出提示词，不出图**，不落 DB：
 
 ```bash
 ~/.local/bin/charvar subject sheet kp.txt                 # stdout 只有提示词，说明走 stderr
-~/.local/bin/charvar subject sheet card.json --json       # prompt/filled/removed/assumptions/warnings
+~/.local/bin/charvar subject sheet card.json --json       # prompt/filled/removed/assumptions/warnings/requirement
 ~/.local/bin/charvar subject sheet kp.txt --image orig.jpg --subject <id|yaml>  # 垫原图 + 人设约束
+~/.local/bin/charvar subject sheet kp.txt --requirement "不穿鞋"   # 用户补充要求（可重复，最高优先级）
 ```
 
 - `--image` 原图垫给多模态 LLM 读角色外观（不进最终提示词）；当前 LLM 不支持视觉时用 `--model` 换视觉模型。
-- `--views`：`4`（默认）/ `6`（六视图，画幅用 4:3；四视图用 16:9）；`--lang zh|en|any`；`--out` 写文件。完整参数见 `references/cli.md`。
+- `--requirement` 非必填、可重复：加道具 / 换衣服 / 改鞋或不穿鞋 / 摘墨镜 / 改画风等，冲突时以它为准；`--views`：`4`（默认）/ `6`（六视图，画幅用 4:3；四视图用 16:9）；`--lang zh|en|any`；`--out` 写文件。完整参数见 `references/cli.md`。
 
 ## 注意
 
@@ -452,6 +454,7 @@ LLM 保留身份/服装/画风事实，去掉场景/摆拍动作/手持道具/�
 
 ## 版本记录
 
+1.22.0（2026-12-23）：`charvar subject sheet` 服饰/画风策略加强：人设相关配饰与装备（墨镜/头盔等）一律保留；服装须正常完整穿好（去掉滑落/半脱/抱在手里/撩起等状态，穿戴在身上保留、手持抱着去掉）；画风按优先级锁定并去掉滤镜/CCD/低画质等后期画质词；补全按场景补鞋袜（泳装/内衣/睡衣/赤足场景不补鞋袜，不改变服装类别与暴露度）；优先级统一为用户补充要求 > 角色档案 > 原图 > 原提示词；新增 `--requirement` 用户补充要求（可重复，最高优先级）；建议长度放宽到 450–900 汉字 / 300–550 英文词，偏长软告警阈值 3200；新增滤镜词、filled 缺 basis、要求未落实等软告警。细则 docs/角色设定图提示词.md。
 1.21.0（2026-12-23）：`charvar extract` 新增图片反推通路 `--image <图片>`：给一张没有提示词的图片，走多模态 LLM 反推同一套 5 字段卡片（title/tags/kind 恒 image/raw_prompt 新写的完整提示词/keypoints_prompt 全中文结构化分段）。`--lang en|zh`（缺省 en）选 raw_prompt 语言；`--model` 指定视觉模型；图片走 reference_images 预处理（长边 1024 / JPEG q85）；不复刻签名水印、不臆测生成模型 tag；`--signature` 仅文本模式。细则 docs/提示词提取.md。
 1.20.0（2026-12-19）：**OpenRouter 生图接入透明背景与输出格式**：`charvar image openrouter --background transparent [--output-format png]`（自动配 png/webp、jpeg+透明提交前拦；模型清单声明 `background`/`output_format` 才发，被 provider 拒收自动降级记探测缓存）；`charvar image models [--transparent]` 列枚举/筛透明模型；图片页与预设页 OpenRouter 面板新增「背景」「输出格式」下拉（随模型能力显隐）；透明产物的缩略图/WebP 版保留 alpha，结果/manifest 记 background/output_format/has_alpha。GIF 通路已有 `--background`（gpt-image-2.6 声明 transparent），`gif models` 同步显示背景枚举。细则 docs/透明背景与输出格式.md。
 1.19.0（2026-12-18）：**新增图片放大通路**（与视频放大同一条 adhoc 通路）：`charvar upscale comfyui|ffmpeg <图片>` 自动识别图片，目标档位 2k/4k 按面积定义（2K ≈ 4MP / 4K ≈ 8MP，16:9 分别落 2728×1536 / 3864×2176；内置 9 种画幅像素表，按目标长边/源长边算 multiplier 注入 ResizeImageMaskNode）；SeedVR2 换用 7B 图片 workflow（新 mapping：image/multiplier/seed/filename_prefix），seed 缺省随机 15 位大种子（`--seed` 可复现）；另加 FFmpeg 图片放大（lanczos → PNG 保留 alpha）；源长边已达标原样返回；网页「放大」页签新增视频/图片切换 + 图片最近生成/缩略图/下载，设置页「放大页默认」可配图片档位与 workflow。细则 docs/图片放大.md。

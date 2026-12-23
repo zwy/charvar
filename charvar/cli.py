@@ -725,11 +725,15 @@ def subject_sheet(
     subject_ref: Optional[str] = typer.Option(
         None, "--subject", help="主体档案（YAML 路径或已入库 id，可选）：人设约束，补全与冲突时以档案为准",
     ),
+    requirement: Optional[list[str]] = typer.Option(
+        None, "--requirement",
+        help="用户补充要求（非必填，可重复给多条；最高优先级）：如「加一顶草帽」「鞋子换成黑色玛丽珍」「不穿鞋」「摘掉墨镜」「改成水彩画风」",
+    ),
     model: Optional[str] = typer.Option(
         None, "--model", help="LLM 模型覆盖（用 --image 而当前模型不支持视觉时换成视觉模型）",
     ),
     out: Optional[Path] = typer.Option(None, "--out", help="把提示词写入文件（缺省打印到 stdout）"),
-    json_out: bool = typer.Option(False, "--json", help="JSON 输出（prompt/filled/removed/assumptions/warnings）"),
+    json_out: bool = typer.Option(False, "--json", help="JSON 输出（prompt/filled/removed/assumptions/warnings/requirement）"),
 ) -> None:
     """kp/raw 提示词（+可选原图）→ 主体角色设定图（四视图默认 / 六视图可选）文生图提示词；只出提示词，不出图。
 
@@ -785,6 +789,9 @@ def subject_sheet(
 
     with storage.connect() as conn:
         config = settings_service.llm_overrides(conn)
+    requirement_text = "\n".join(
+        str(x).strip() for x in (requirement or []) if str(x).strip()
+    )
     try:
         result = sheet_prompt.generate_sheet_prompt(
             source=source,
@@ -792,6 +799,7 @@ def subject_sheet(
             lang=lang,
             image_data_urls=data_urls,
             profile=profile,
+            requirement=requirement_text,
             model=model,
             config=config,
         )
