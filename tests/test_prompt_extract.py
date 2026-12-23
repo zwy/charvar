@@ -163,3 +163,87 @@ def test_extract_no_prompt_in_text_fails(_extract_env, monkeypatch):
     result = runner.invoke(cli.app, ["extract", "-"], input="纯聊天没有提示词")
     assert result.exit_code == 1, result.output
     assert "raw_prompt" in _stderr(result)
+
+
+def test_image_brief_rules():
+    brief = prompt_extract._image_brief("en")
+    for label in prompt_extract._KEYPOINT_IMAGE_LABELS:
+        assert label in brief
+    for phrase in ("英文", "模型名", "水印", "参考图"):
+        assert phrase in brief
+    assert "中文自然句" in prompt_extract._image_brief("zh")
+    assert "raw_prompt 用英文" not in prompt_extract._image_brief("zh")
+
+
+def test_image_data_url_converts_to_jpeg(tmp_path):
+    from PIL import Image
+
+    src = tmp_path / "transparent.png"
+    Image.new("RGBA", (64, 48), (255, 0, 0, 0)).save(src)
+    url = prompt_extract.image_data_url(src)
+    assert url.startswith("data:image/jpeg;base64,")
+
+
+def test_image_mode_unknown_lang_rejected():
+    with pytest.raises(ValueError, match="语言"):
+        prompt_extract.extract_card_from_image(image_data_url="data:image/jpeg;base64,AA", lang="ja")
+
+
+def test_extract_image_mode(_extract_env, monkeypatch, tmp_path):
+    from PIL import Image
+
+    img = tmp_path / "pic.jpg"
+    Image.new("RGB", (32, 32), (10, 20, 30)).save(img)
+    calls: list = []
+    card = _result()
+    card["kind"] = "video"
+    _fake_chat_json(monkeypatch, card=card, store=calls)
+    result = runner.invoke(cli.app, ["extract", "--image", str(img), "--lang", "zh"])
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    # 图片反推恒为 image，即便 LLM 给了别的 kind
+    assert data["kind"] == "image"
+    content = calls[0][0]["content"]
+    assert isinstance(content, list)
+    assert "中文自然句" in content[0]["text"]
+    assert content[1]["type"] == "image_url"
+    assert content[1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
+
+
+def test_extract_image_mode_model_passthrough(_extract_env, monkeypatch, tmp_path):
+    from PIL import Image
+
+    img = tmp_path / "pic.png"
+    Image.new("RGB", (16, 16), (0, 0, 0)).save(img)
+    kwargs: list = []
+
+    def fake(messages, **kw):
+        kwargs.append(kw)
+        return _result()
+
+    monkeypatch.setattr(llm, "chat_json", fake)
+    result = runner.invoke(cli.app, ["extract", "--image", str(img), "--model", "vision-x"])
+    assert result.exit_code == 0, result.output
+    assert kwargs[0]["model"] == "vision-x"
+    assert kwargs[0]["schema_name"] == "prompt_card"
+
+
+def test_extract_image_mode_input_errors(_extract_env, monkeypatch, tmp_path):
+    calls: list = []
+    _fake_chat_json(monkeypatch, store=calls)
+    missing = tmp_path / "missing.jpg"
+    result = runner.invoke(cli.app, ["extract", "--image", str(missing)])
+    assert result.exit_code == 1 and "图片不存在" in _stderr(result)
+
+    img = tmp_path / "pic.jpg"
+    from PIL import Image
+
+    Image.new("RGB", (8, 8), (0, 0, 0)).save(img)
+    src = tmp_path / "post.txt"
+    src.write_text("prompt text", encoding="utf-8")
+    result = runner.invoke(cli.app, ["extract", str(src), "--image", str(img)])
+    assert result.exit_code == 1 and "二选一" in _stderr(result)
+
+    result = runner.invoke(cli.app, ["extract", "--image", str(img), "--lang", "ja"])
+    assert result.exit_code == 1 and "只支持" in _stderr(result)
+    assert not calls

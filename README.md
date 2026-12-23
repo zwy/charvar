@@ -179,6 +179,7 @@ charvar costume prompt|import               # 服饰库（docs/服饰库.md）
 charvar face import|list                    # 人脸库（docs/人脸库.md）
 charvar overlay <run_id> --overlay <preset> # 贴字（docs/贴字与服饰预设.md）
 charvar extract <帖子原文.txt>               # 帖子原文 → 提示词卡片（title/tags/raw_prompt/keypoints_prompt）
+charvar extract --image <图片>                # 图片没有提示词 → 反推同结构提示词卡片（需视觉模型）
 charvar classify <payload.json>             # 帖子/提示词 → 结构化分类（docs/帖子分类.md）
 charvar subject sheet <kp/raw/卡片.json>     # kp/raw → 主体设定图提示词（四/六视图，docs/角色设定图提示词.md）
 ```
@@ -190,6 +191,9 @@ charvar subject sheet <kp/raw/卡片.json>     # kp/raw → 主体设定图提�
 - `charvar extract <帖子原文.txt>`：从混着闲聊 / hashtag 的帖子原文里提取可复用提示词，出卡片
   （`title` / `tags` / `kind` / `raw_prompt` 原文 / `keypoints_prompt` 全中文结构化）；
   原文无提示词报错退出。`--signature remove|replace|keep` 控制签名/落款处理（缺省 remove）。
+  **图片没有提示词时**用 `--image <图片>` 反推同一套 5 字段卡片（`raw_prompt` 是新写的完整提示词，
+  `--lang en|zh` 选语言，缺省英文；需视觉模型，可用 `--model` 指定）。细则见
+  [docs/提示词提取.md](docs/提示词提取.md)。
 - `charvar classify <payload.json|->`：给「帖子原文 + 已提取提示词 + 代码线索」出分类标签
   （`post_type` / `model`（只认正文明确提及）/ `subject` / `style` / `layout` / `needs_reference` /
   `ratio_orientation` / 10 维 `facets` 等），输出经确定性清洗可直接落库；当前调用方是 hot-engine 的

@@ -1,8 +1,8 @@
 {
   "name": "charvar-skill",
-  "version": "1.20.0",
-  "updated": "2026-12-19",
-  "description": "按提示词实际出图/出视频/出动画的 Claude Code skill：ComfyUI、OpenRouter、即梦三条通路（OpenRouter 支持透明背景 transparent 与输出格式 output_format，做无背景贴纸）+ 视频/图片放大（SeedVR2/FFmpeg）+ OpenRouter 语音（TTS）+ 音乐（Lyria 3）+ 动画 GIF（gpt-image-2.6）+ 主体档案 CLI + 提示词提取（帖子原文 → 结构化卡片 extract）+ 帖子结构化分类（classify）+ 角色设定图提示词（subject sheet 四/六视图）。",
+  "version": "1.21.0",
+  "updated": "2026-12-23",
+  "description": "按提示词实际出图/出视频/出动画的 Claude Code skill：ComfyUI、OpenRouter、即梦三条通路（OpenRouter 支持透明背景 transparent 与输出格式 output_format，做无背景贴纸）+ 视频/图片放大（SeedVR2/FFmpeg）+ OpenRouter 语音（TTS）+ 音乐（Lyria 3）+ 动画 GIF（gpt-image-2.6）+ 主体档案 CLI + 提示词提取（帖子原文 → 结构化卡片 extract；图片无提示词用 --image 反推）+ 帖子结构化分类（classify）+ 角色设定图提示词（subject sheet 四/六视图）。",
   "entrypoint": "SKILL.md",
   "files": {
     "manifest.json": "版本、文件清单与检查结果记录。",
@@ -16,6 +16,11 @@
     "note": "本 skill 无自带脚本；由仓库级 tests/test_skills.py 校验 frontmatter、版本同步与文件清单。"
   },
   "history": [
+    {
+      "version": "1.21.0",
+      "updated": "2026-12-23",
+      "note": "charvar extract 新增图片反推通路 --image <图片>：给一张没有提示词的图片，走多模态 LLM 反推同一套 5 字段卡片（title/tags/kind 恒 image/raw_prompt 新写的完整提示词/keypoints_prompt 全中文结构化分段）；--lang en|zh（缺省 en）选 raw_prompt 语言，--model 指定视觉模型（当前默认 LLM 不支持视觉时）；图片走 reference_images 预处理（长边 1024 / JPEG q85）以 data URL 送 LLM；不复刻签名水印、不臆测生成模型 tag；--signature 仅文本模式。细则 docs/提示词提取.md。"
+    },
     {
       "version": "1.20.0",
       "updated": "2026-12-19",

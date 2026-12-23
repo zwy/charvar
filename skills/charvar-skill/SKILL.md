@@ -1,12 +1,12 @@
 ---
 name: charvar-skill
-description: Generate images/videos/audio with the charvar project's ComfyUI, OpenRouter, or Dreamina backends. Use when the user asks "用 comfyui 生图", "用 openrouter 生图", "用即梦生图", "charvar 帮我出图", "generate an image with comfyui" or wants media via the charvar CLI; short videos ("charvar 帮我出段视频", "用 openrouter 生视频", "用即梦生视频"), upscaling ("帮我把这段视频放大", "把这张图片放大到 2K/4K"), OpenRouter TTS ("charvar 帮我出语音"), Lyria music ("charvar 帮我出音乐", "generate music"), animated GIFs ("charvar 帮我出个 GIF", "生一张动图", "generate an animated gif"), subject-profile tasks ("导入角色档案", "从模板生成主体档案", charvar subject CLI), slot prompts without a profile via "charvar subject prompt" ("起草主体图提示词", "帮我起草设定图提示词"), extracting a prompt card from post text ("从帖子提取提示词卡片", "extract prompt card"), post classification via `charvar classify` ("帖子分类"), and four/six-view character sheet prompts from kp/raw prompts via `charvar subject sheet` ("生成角色设定图提示词", "四视图提示词", "六视图提示词").
+description: Generate images/videos/audio with the charvar project's ComfyUI, OpenRouter, or Dreamina backends. Use when the user asks "用 comfyui 生图", "用 openrouter 生图", "用即梦生图", "charvar 帮我出图", "generate an image with comfyui" or wants media via the charvar CLI; short videos ("charvar 帮我出段视频", "用 openrouter 生视频", "用即梦生视频"), upscaling ("帮我把这段视频放大", "把这张图片放大到 2K/4K"), OpenRouter TTS ("charvar 帮我出语音"), Lyria music ("charvar 帮我出音乐", "generate music"), animated GIFs ("charvar 帮我出个 GIF", "生一张动图", "generate an animated gif"), subject-profile tasks ("导入角色档案", "从模板生成主体档案", charvar subject CLI), slot prompts without a profile via "charvar subject prompt" ("起草主体图提示词", "帮我起草设定图提示词"), extracting a prompt card from post text ("从帖子提取提示词卡片", "extract prompt card"), reversing prompts from images without one via `charvar extract --image` ("图片反推提示词", "图没有提示词"), post classification via `charvar classify` ("帖子分类"), and four/six-view character sheet prompts from kp/raw prompts via `charvar subject sheet` ("生成角色设定图提示词", "四视图提示词", "六视图提示词").
 ---
 
 # charvar 生图
 
-版本：1.20.0  
-更新：2026-12-19
+版本：1.21.0  
+更新：2026-12-23
 
 通过 charvar 项目的 CLI 出图。三条后端：**comfyui**（本机/局域网 ComfyUI）、
 **openrouter**（OpenRouter 在线生图）和 **dreamina**（即梦官方画布 CLI `dreamina-canvas`，消耗即梦积分）。
@@ -229,30 +229,27 @@ SeedVR2 是超分模型，别拿它做缩小或者无增益的重跑。
 - 网页顶栏「GIF」页签是同一条通路（`http://127.0.0.1:8710`）；「设置」页有
   「OpenRouter GIF」组。
 
-## 提示词提取（extract；帖子原文 → 结构化卡片）
+## 提示词提取（extract；帖子原文 / 图片 → 结构化卡片）
 
-手里只有一段帖子原文（X 等，混着闲聊 / hashtag / 发布说明）时，用 LLM 提取里面的
-可复用生成提示词：
+用 LLM 从帖子原文提取可复用提示词，或（`--image`）从一张没有提示词的图片反推提示词，同出 5 字段卡片 JSON：
 
 ```bash
-~/.local/bin/charvar extract <帖子原文.txt>
-# 或从 stdin：cat post.txt | ~/.local/bin/charvar extract
-# --signature remove|replace|keep：原文里的签名/落款/水印标注怎么处理
-#   remove（缺省）= 删掉整段签名要求并改写成「画面中不要出现任何文字、水印或标志」
-#   replace = 统一换成 JingWei_AI（保留位置描述与其余措辞）
-#   keep = 原样保留（raw_prompt「一字不改」只在此模式下完整成立）
-# raw_prompt 与 keypoints_prompt 两字段同受该模式控制
+~/.local/bin/charvar extract <帖子原文.txt>       # 或 cat post.txt | ~/.local/bin/charvar extract
+~/.local/bin/charvar extract --image picture.jpg # 图片无提示词 → 反推（需视觉模型，必要时 --model 指定）
+# --signature remove|replace|keep（缺省 remove，仅文本模式）：原文签名/落款怎么处理——
+#   remove 改写成「画面中不要出现任何文字、水印或标志」/ replace 统一换成 JingWei_AI / keep 原样
+# --lang en|zh（缺省 en，仅图片模式）：反推的 raw_prompt 语言；keypoints_prompt 恒中文
 ```
 
 stdout 打印卡片 JSON（pretty、中文），5 字段：
 
-- `title`：中文标题 ≤20 字；`tags`：civitai 式标签 1–10 个；`kind`：image / video / other；
-- `raw_prompt`：**原样提取**——保留原文语言与换行，一字不改；
+- `title`：中文标题 ≤20 字；`tags`：civitai 式标签 1–10 个；`kind`：image / video / other（图片模式恒 image）；
+- `raw_prompt`：文本模式 = **原样提取**（保留原文语言与换行，一字不改）；图片模式 = **新写**的完整提示词；
 - `keypoints_prompt`：全中文结构化分段，每行「标签：内容」，顺序固定
   （图片：主题/主体/服装/动作/场景/光影/构图/质感/风格；视频把「构图」换「镜头」）。
 
-不落 DB、不落 runs 表 —— 归档由调用方自己重定向。原文里没有提示词时命令报错退出。
-LLM 默认链与其余环节同（设置页 > env）。完整字段说明见 `references/cli.md`。
+不落 DB、不落 runs 表 —— 归档由调用方自己重定向。原文无提示词 / 反推字段为空时命令报错退出。
+LLM 默认链同其余环节（设置页 > env）。图片模式细节与完整字段见 `references/cli.md` 与仓库 `docs/提示词提取.md`。
 
 ## 帖子结构化分类（classify；帖子/提示词 → 分类标签）
 
@@ -455,6 +452,7 @@ LLM 保留身份/服装/画风事实，去掉场景/摆拍动作/手持道具/�
 
 ## 版本记录
 
+1.21.0（2026-12-23）：`charvar extract` 新增图片反推通路 `--image <图片>`：给一张没有提示词的图片，走多模态 LLM 反推同一套 5 字段卡片（title/tags/kind 恒 image/raw_prompt 新写的完整提示词/keypoints_prompt 全中文结构化分段）。`--lang en|zh`（缺省 en）选 raw_prompt 语言；`--model` 指定视觉模型；图片走 reference_images 预处理（长边 1024 / JPEG q85）；不复刻签名水印、不臆测生成模型 tag；`--signature` 仅文本模式。细则 docs/提示词提取.md。
 1.20.0（2026-12-19）：**OpenRouter 生图接入透明背景与输出格式**：`charvar image openrouter --background transparent [--output-format png]`（自动配 png/webp、jpeg+透明提交前拦；模型清单声明 `background`/`output_format` 才发，被 provider 拒收自动降级记探测缓存）；`charvar image models [--transparent]` 列枚举/筛透明模型；图片页与预设页 OpenRouter 面板新增「背景」「输出格式」下拉（随模型能力显隐）；透明产物的缩略图/WebP 版保留 alpha，结果/manifest 记 background/output_format/has_alpha。GIF 通路已有 `--background`（gpt-image-2.6 声明 transparent），`gif models` 同步显示背景枚举。细则 docs/透明背景与输出格式.md。
 1.19.0（2026-12-18）：**新增图片放大通路**（与视频放大同一条 adhoc 通路）：`charvar upscale comfyui|ffmpeg <图片>` 自动识别图片，目标档位 2k/4k 按面积定义（2K ≈ 4MP / 4K ≈ 8MP，16:9 分别落 2728×1536 / 3864×2176；内置 9 种画幅像素表，按目标长边/源长边算 multiplier 注入 ResizeImageMaskNode）；SeedVR2 换用 7B 图片 workflow（新 mapping：image/multiplier/seed/filename_prefix），seed 缺省随机 15 位大种子（`--seed` 可复现）；另加 FFmpeg 图片放大（lanczos → PNG 保留 alpha）；源长边已达标原样返回；网页「放大」页签新增视频/图片切换 + 图片最近生成/缩略图/下载，设置页「放大页默认」可配图片档位与 workflow。细则 docs/图片放大.md。
 1.18.0（2026-12-18）：`charvar subject sheet` 新增六视图版式 `--views 6`（默认仍 4）：参照示例图 2 行 × 3 列共 6 格、纯白或浅灰无缝背景（与四视图一致）——上排正面/侧面/背面三个全身像 + 下排正面/侧面/背面三个半身像（半身像裁到腰部、下装不入画、正面半身像正对镜头直视眼睛）；成稿禁用「六视图/六个视图」措辞（改写为「两行三列共 6 个描绘」），版式前置+收束、软告警同 4 视图；六视图出图建议 `--aspect 4:3`（示例图 2000×1481）。

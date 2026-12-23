@@ -1,11 +1,14 @@
 """从一段帖子原文（X 等）里提取可复用的生成提示词，出结构化卡片。
 
-入口： ``charvar extract <文本文件>``（缺省读 stdin）。
+入口： ``charvar extract <文本文件>``（缺省读 stdin）；图无提示词时
+``charvar extract --image <图片>`` 走图片反推通路。
 不落 DB、不落 run —— 产物 JSON 直接 stdout，落盘归档由调用方自己重定向。
 
-输入常带正文闲聊 / hashtag / 发布说明 / 生成参数说明，LLM 负责把提示词
+文本输入常带正文闲聊 / hashtag / 发布说明 / 生成参数说明，LLM 负责把提示词
 原样剥离出来（raw_prompt，保留原文语言），再产出一份全中文结构化分段版
 （keypoints_prompt，每行「标签：内容」，可直接当改写 LLM 的输入材料）。
+图片反推（--image）输出同一套 5 字段卡片，但 raw_prompt 是**新写**的完整
+可复用提示词（不复制任何原文），kind 恒为 image。
 输出 5 字段： title / tags / kind(image|video|other) / raw_prompt / keypoints_prompt。
 
 LLM 链与其余环节一致（social_copy.py 同骨架）：config（settings_service.llm_overrides，
@@ -13,7 +16,11 @@ LLM 链与其余环节一致（social_copy.py 同骨架）：config（settings_s
 """
 from __future__ import annotations
 
-from charvar import llm
+import base64
+import tempfile
+from pathlib import Path
+
+from charvar import llm, reference_images
 
 _TITLE_MAX = 20
 _TAGS_MAX = 10
@@ -34,6 +41,13 @@ _KEYPOINT_IMAGE_LABELS = (
 _KEYPOINT_VIDEO_LABELS = (
     "主题", "主体", "服装", "动作", "场景", "光影", "镜头", "质感", "风格",
 )
+
+# 图片反推（--image）：raw_prompt 的语言选项（keypoints_prompt 恒为中文）。
+IMAGE_LANGUAGES = ("en", "zh")
+# 图片送多模态 LLM 的预处理规格（与 subject sheet 的 --image 同款：
+# 长边 1024 / JPEG q85，走 reference_images 统一缩放 + 透明白底合成）。
+LLM_IMAGE_MAX_SIDE = 1024
+LLM_IMAGE_QUALITY = 85
 
 _SCHEMA = {
     "type": "object",
@@ -121,6 +135,57 @@ def _brief(text: str, signature_mode: str = "keep") -> str:
     )
 
 
+def _image_language_rule(lang: str) -> str:
+    if lang == "zh":
+        return (
+            "raw_prompt 用中文自然句（服装/画风/镜头专有名词可保留英文原文），"
+            "不要整段英文；keypoints_prompt 仍为中文"
+        )
+    return (
+        "raw_prompt 用英文写（逗号分隔的提示词短语与自然句混合，按英文生图提示词惯例），"
+        "不出现中文字符；keypoints_prompt 仍为中文"
+    )
+
+
+def _image_brief(lang: str = "en") -> str:
+    return (
+        "你是一位图像提示词反推员。用户只给了一张没有原始提示词的图片，"
+        "请根据画面内容反推一份可直接复用的文生图提示词，并整理成结构化卡片。\n"
+        "只描述你在画面里确实看得到的内容（主体、外观、服装、动作、场景、构图、"
+        "机位视角、光影、色彩、质感、画风）；画面被裁掉或看不清的部位不要硬编。\n"
+        '输出 JSON：{"title": "…", "tags": ["…"], "kind": "image", '
+        '"raw_prompt": "…", "keypoints_prompt": "…"}\n'
+        "要求：\n"
+        "1. title：中文标题，最多 20 字，概括这张图画的是什么（内容为主，"
+        "点出主体与场景即可）；不带引号书名号、不带 # 话题；\n"
+        "2. tags：标签 1–10 个，每个 2–8 字，裸词不带 # 号，仿 civitai 提示词标签"
+        "（主题/主体/服装/材质/构图/风格/光照等维度）；"
+        "语言只收中文与英文：内容词一律译写成中文，专有名词保留英文原文"
+        "（风格流派、镜头/软件术语等，如 cyberpunk、bokeh）；"
+        "只标画面里看得到的；图片没有提示词，别臆测生成模型，不要加任何模型名 tag；\n"
+        "3. kind：恒为 image；\n"
+        "4. raw_prompt：反推一段完整、自含、可直接提交给文生图模型的提示词——"
+        "把画面内容写成具体的视觉描述（主体外貌与表情、服装的款式配色材质、"
+        "动作姿势、场景环境、景别与机位视角、光影、色彩、质感、画风），"
+        "不要写成「这张图展示…」之类的观后感，不提及「原图」「参考图」；"
+        "不分小节标题、不出现花括号占位符；不写 Negative Prompt 段，"
+        "必要的禁令写成自然句；不要复刻画面里的作者签名、水印、平台 logo，"
+        "如画面主体本身就是文字海报/标语，则如实写出文字内容与排版；"
+        f"语言：{_image_language_rule(lang)}；"
+        "长度建议 150–350 个英文词或 250–600 个汉字；\n"
+        "5. keypoints_prompt：把画面整理成【全中文】结构化分段提示词，"
+        "每行一段、格式「标签：内容」，只可用以下标签且顺序不变：\n"
+        f"   image 用：{_image_section_example()}\n"
+        "   不适用的段整行省略；所有描述用中文、不留外文（专有名词除外）；"
+        "内容要自含完整（不依赖读图也能直接复用），保持每段的描述粒度，"
+        "不要扩写成散文也不要丢细节；"
+        "摄影术语按摄影惯例翻译，景别与身体朝向分开写，别混："
+        "three-quarter shot 指「三分之四身长取景」（头顶到大腿/膝部附近入画，"
+        "是景别不是侧身），身体朝向按画面里的姿势/视线描述单独判断；\n"
+        "6. 只输出 JSON。"
+    )
+
+
 def validate_card(data: dict) -> dict:
     """清洗并限制 LLM 输出；raw_prompt 或 keypoints_prompt 缺失抛 ValueError。"""
     data = data or {}
@@ -158,7 +223,13 @@ def validate_card(data: dict) -> dict:
     }
 
 
-def extract_card(*, text: str, signature: str = "remove", config: dict | None = None) -> dict:
+def extract_card(
+    *,
+    text: str,
+    signature: str = "remove",
+    model: str | None = None,
+    config: dict | None = None,
+) -> dict:
     """提取并清洗卡片；LLM 失败抛 LLMError，输出非法抛 ValueError。
 
     signature：remove（删掉所有签名要求，缺省）/ keep（原样——raw_prompt 逐字规则
@@ -168,5 +239,51 @@ def extract_card(*, text: str, signature: str = "remove", config: dict | None = 
     if signature not in SIGNATURE_MODES:
         raise ValueError(f"未知签名模式 {signature}（只支持 {'/'.join(SIGNATURE_MODES)}）")
     messages = [{"role": "user", "content": _brief(str(text or "").strip(), signature)}]
-    data = llm.chat_json(messages, config=config, schema=_SCHEMA, schema_name="prompt_card")
+    data = llm.chat_json(
+        messages, config=config, model=model or None, schema=_SCHEMA, schema_name="prompt_card"
+    )
     return validate_card(data)
+
+
+def image_data_url(path: Path) -> str:
+    """图片 → data URL（走 reference_images 统一预处理：长边 1024 / JPEG q85）。"""
+    with tempfile.TemporaryDirectory(prefix="charvar-extract-") as tmp:
+        prepared = reference_images.prepare_reference(
+            Path(path),
+            Path(tmp) / "ref.jpg",
+            max_side=LLM_IMAGE_MAX_SIDE,
+            quality=LLM_IMAGE_QUALITY,
+        )
+        data = prepared.read_bytes()
+    return "data:image/jpeg;base64," + base64.b64encode(data).decode("ascii")
+
+
+def extract_card_from_image(
+    *,
+    image_data_url: str,
+    lang: str = "en",
+    model: str | None = None,
+    config: dict | None = None,
+) -> dict:
+    """看一张没有提示词的图片，反推同结构的提示词卡片（kind 恒为 image）。
+
+    raw_prompt = 新写的完整提示词（语言 en/zh，由 lang 决定）；
+    keypoints_prompt 恒为全中文结构化分段。LLM 失败抛 LLMError，输出非法抛 ValueError。
+    """
+    if lang not in IMAGE_LANGUAGES:
+        raise ValueError(f"未知语言 {lang}（只支持 {'/'.join(IMAGE_LANGUAGES)}）")
+    messages = [
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": _image_brief(lang)},
+                {"type": "image_url", "image_url": {"url": image_data_url}},
+            ],
+        }
+    ]
+    data = llm.chat_json(
+        messages, config=config, model=model or None, schema=_SCHEMA, schema_name="prompt_card"
+    )
+    card = validate_card(data)
+    card["kind"] = "image"
+    return card

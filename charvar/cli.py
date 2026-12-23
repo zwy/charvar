@@ -1061,13 +1061,48 @@ def extract_cmd(
     ),
     signature: str = typer.Option(
         "remove", "--signature",
-        help="提示词里的签名/落款处理：remove=删掉所有签名要求（缺省）/ replace=统一换成 JingWei_AI / keep=原样",
+        help="文本模式的签名/落款处理：remove=删掉所有签名要求（缺省）/ replace=统一换成 JingWei_AI / keep=原样",
+    ),
+    image: Optional[Path] = typer.Option(
+        None, "--image",
+        help="图片路径（图无提示词时反推提示词；与帖子原文二选一）：需视觉模型，当前模型不支持视觉时用 --model 指定",
+    ),
+    lang: str = typer.Option(
+        "en", "--lang",
+        help="图片反推模式 raw_prompt 的语言：en=英文（缺省）/ zh=中文；keypoints_prompt 恒为中文",
+    ),
+    model: Optional[str] = typer.Option(
+        None, "--model", help="LLM 模型覆盖（--image 需要视觉模型时指定）",
     ),
 ) -> None:
-    """从一段帖子原文里提取生成提示词，出结构化卡片 JSON（title/tags/kind/raw/keypoints）。"""
+    """从帖子原文提取生成提示词，或从一张无提示词的图片反推提示词；出结构化卡片 JSON（title/tags/kind/raw_prompt/keypoints_prompt）。"""
     from charvar import llm as llm_service
     from charvar import prompt_extract
     from charvar import settings_service
+
+    if image is not None:
+        if text_file not in (None, "-"):
+            _die("--image 与帖子原文二选一：给图片时不要再传原文文件")
+        if lang not in prompt_extract.IMAGE_LANGUAGES:
+            _die(f"--lang 只支持 {'/'.join(prompt_extract.IMAGE_LANGUAGES)}")
+        if not image.is_file():
+            _die(f"图片不存在：{image}")
+        try:
+            data_url = prompt_extract.image_data_url(image)
+        except Exception as exc:  # noqa: BLE001 - 图片损坏要友好报错
+            _die(f"图片无法读取（{image}）：{exc}")
+        with storage.connect() as conn:
+            config = settings_service.llm_overrides(conn)
+        try:
+            card = prompt_extract.extract_card_from_image(
+                image_data_url=data_url, lang=lang, model=model, config=config
+            )
+        except llm_service.LLMError as exc:
+            _die(f"LLM 调用失败：{exc}（--image 需要视觉模型：可用 --model 指定支持视觉的模型）")
+        except ValueError as exc:
+            _die(f"反推结果不合格：{exc}")
+        typer.echo(json.dumps(card, ensure_ascii=False, indent=2))
+        return
 
     if signature not in prompt_extract.SIGNATURE_MODES:
         _die(f"--signature 只支持 {'/'.join(prompt_extract.SIGNATURE_MODES)}")
@@ -1082,7 +1117,9 @@ def extract_cmd(
     with storage.connect() as conn:
         config = settings_service.llm_overrides(conn)
     try:
-        card = prompt_extract.extract_card(text=text, signature=signature, config=config)
+        card = prompt_extract.extract_card(
+            text=text, signature=signature, model=model, config=config
+        )
     except llm_service.LLMError as exc:
         _die(f"LLM 调用失败：{exc}")
     except ValueError as exc:
