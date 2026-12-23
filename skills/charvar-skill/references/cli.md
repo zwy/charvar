@@ -564,15 +564,26 @@ LLM 一次起草一个槽位的图片提示词：character_sheet / headshot / po
 | `--subject` | 可选：YAML 路径或已入库 id（给了在 LLM 输入里拼【角色档案】块，锁项加权） |
 | `--template` | 可选：模板 .md；缺省链：显式 > 档案同目录同名 `<id>.md` > DB 模板 |
 | `--lang` | 缺省 `any` = 不写语言规定（输出跟随材料语言）；`en` 强制英文（SD 类老模型）/ `zh` 强制中文 |
+| `--requirement` | 可选，可重复（多条按换行拼接，上限 2000 字符）：**用户补充要求**，最高优先级；如「不穿鞋」「摘掉墨镜」「加一顶草帽」。涉及本槽位不展示的部位（headshot/portrait 的鞋、portrait 的服装与锁骨以下）时该槽位自动忽略 |
 | `--apply` | 起草完写回 DB 槽位草稿（只写 prompt 不动状态机）。**需主体已入库；缺省不碰 DB** |
 | `--out` / `--json` | 单槽=写文件；`--all` 时 `--out` 要目录（落 `<kind>.txt`）。`--json` 下 stdout 只有 JSON |
 
-- `--json` 字段：单槽 `{"kind","prompt","db_saved","language","subject_id"(有 subject 时)}`；
-  `--all` 为 `{"language","items":[{...},...],"subject_id"(同上)}`。材料三选至少一项
+- `--json` 字段：单槽 `{"kind","prompt","db_saved","language","subject_id"(有 subject 时),"requirement"(有要求时)}`；
+  `--all` 为 `{"language","items":[{...},...],"subject_id"(同上),"requirement"(同上)}`。材料三选至少一项
   （material / subject / template），全缺报错。
 - 依赖 LLM 配置（同 `subject derive`，见「相关环境变量」的 `LLM_*` 行）。
 - **4 个编辑槽是编辑指令**：草稿里的 `<image1>` 指设定图参考图，生成时必须带，否则标签悬空：
   `prompt front ... | charvar image comfyui --prompt-file - --ref <设定图.png> --out front.png`。
+- **槽位起草规则**（system prompt 共享段 + 每槽位取景范围）：
+  - 共享：画风固定（编辑槽以 `<image1>` 为准，character_sheet 以资料/模板为准；写一句明确画风句、不混搭漂移）；
+    去掉滤镜/CCD/Lomo/HDR/美颜/低画质/压缩/噪点/模糊/调色等后期画质词；服装正常完整穿好（去掉滑落/半脱/
+    抱在手里/撩起等）；人设配饰在**取景范围内**一律保留（墨镜/头盔/帽子/耳饰/项链等）；编辑槽服饰鞋袜配饰照搬
+    `<image1>`（赤足/泳装/内衣保持原样，不补鞋袜不加外搭）；character_sheet 需补全时按场景补（泳装/内衣/睡衣/
+    赤足不补鞋袜），不改变服装类别与暴露度。
+  - 每槽位只写看得见的内容：headshot 只写腰部以上（不写裙/裤/袜/鞋/腿、不补全下半身）；portrait 只写锁骨以上
+    面部与发色（不写服装/衣领/肩带/胸部/项链颈饰，也不写帽子/头巾/围巾）；behind 只写背面可见项（后脑、后背、
+    服装背面、鞋跟），不写表情与正面五官/胸前细节、不回头；side 只写侧面可见项（远侧被遮部位自然隐藏、不镜像）；
+    front 写完整全身；character_sheet 左侧半身像只到腰部、下装鞋袜只在右侧全身视图呈现。
 - **即梦长度**：草稿常超 text2image 1592 / image2image 1992 字符，推即梦先压缩过线。
 
 ## charvar subject sheet〈kp/raw → 四/六视图设定图提示词〉

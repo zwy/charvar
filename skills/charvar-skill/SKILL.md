@@ -5,7 +5,7 @@ description: Generate images/videos/audio with the charvar project's ComfyUI, Op
 
 # charvar 生图
 
-版本：1.22.0  
+版本：1.23.0  
 更新：2026-12-23
 
 通过 charvar 项目的 CLI 出图。三条后端：**comfyui**（本机/局域网 ComfyUI）、
@@ -368,9 +368,8 @@ PY
 
 ## 起草主体图提示词（subject prompt；没档案没模板也能用）
 
-网页主体档案的「AI 起草」同一条链路。**手头只有一段角色描述、或一张 character_sheet 的
-文生图提示词、或任何资料** —— 没有主体档案、没有模板也能起草 6 槽位图片提示词
-（character_sheet / headshot / portrait / front / side / behind）：
+网页主体档案的「AI 起草」同一条链路。**手头只有一段角色描述、或一张 character_sheet 的文生图提示词、或任何资料** ——
+没有主体档案、没有模板也能起草 6 槽位图片提示词（character_sheet / headshot / portrait / front / side / behind）：
 
 ```bash
 ~/.local/bin/charvar subject prompt front --material "一位银发巫女少女，银白长发，尖顶帽……"
@@ -392,13 +391,13 @@ PY
 
 要点：
 
-- **语言不钉死**：缺省不做语言规定，输出跟随你给的材料（中文资料出中文草稿，推即梦顺手）；
-  目标后端要英文（SD 类老模型）加 `--lang en`。
+- **语言不钉死**：缺省不做语言规定，输出跟随你给的材料（中文资料出中文草稿，推即梦顺手）；要英文加 `--lang en`。
 - **默认不碰 DB**；`--apply` 才写回本机 DB 的槽位草稿（需 `--subject <已入库id或yaml>`，未入库会明确报错）。
-  主体与模板是可选加权项：`--subject <yaml路径或id>`、`--template <md>`（缺省链：显式 > 档案同目录
-  同名 `<id>.md` > DB 模板）。
-- **即梦长度警告**：起草稿是长文（实测常超即梦 text2image 1592 / image2image 1992 字符硬上限），
-  推即梦前先把草稿压缩过线（提交前会被拦，不扣积分但白折腾）。
+  主体与模板是可选加权项：`--subject <yaml路径或id>`、`--template <md>`（缺省链：显式 > 档案同目录同名 `<id>.md` > DB 模板）。
+- **槽位规则**：只写该槽位看得见的内容（headshot 腰以上、portrait 锁骨以上不写衣物、behind 不写表情/正面五官）；
+  人设配饰取景内保留、服装穿好、画风锁定、去滤镜/CCD/低画质词、鞋袜照搬 `<image1>`（赤足不补鞋）；
+  `--requirement "不穿鞋"`（可重复，最高优先级；本槽位不展示的部位自动忽略）。
+- **即梦长度警告**：起草稿常超即梦 text2image 1592 / image2image 1992 字符上限，推即梦前先压缩过线。
 - LLM 配置与 `subject derive` 同链路（`LLM_API_KEY` 等，见排错表）。
 - `--out`：单槽=文件路径；`--all` 时要目录，落 `<kind>.txt`。完整参数见 `references/cli.md`。
 
@@ -454,6 +453,7 @@ LLM 保留身份/服装/配饰/画风事实（人设相关的墨镜/头盔等一
 
 ## 版本记录
 
+1.23.0（2026-12-23）：`charvar subject prompt` 槽位提示词按服饰/画风新规则优化：共享规则（画风固定、去滤镜/CCD/低画质词、服装穿好、人设配饰取景内保留、服饰照搬 `<image1>`/赤足不补鞋、character_sheet 按场景补鞋袜）＋每槽位取景范围（headshot 只写腰部以上、portrait 只写锁骨以上不写衣物、behind 只写背面不写表情与正面五官、side 只写侧面可见项、front 完整全身）；新增 `--requirement` 用户补充要求（可重复，最高优先级，槽位不展示的部位自动忽略）。细则 docs/槽位图出图.md。
 1.22.0（2026-12-23）：`charvar subject sheet` 服饰/画风策略加强：人设相关配饰与装备（墨镜/头盔等）一律保留；服装须正常完整穿好（去掉滑落/半脱/抱在手里/撩起等状态，穿戴在身上保留、手持抱着去掉）；画风按优先级锁定并去掉滤镜/CCD/低画质等后期画质词；补全按场景补鞋袜（泳装/内衣/睡衣/赤足场景不补鞋袜，不改变服装类别与暴露度）；优先级统一为用户补充要求 > 角色档案 > 原图 > 原提示词；新增 `--requirement` 用户补充要求（可重复，最高优先级）；建议长度放宽到 450–900 汉字 / 300–550 英文词，偏长软告警阈值 3200；新增滤镜词、filled 缺 basis、要求未落实等软告警。细则 docs/角色设定图提示词.md。
 1.21.0（2026-12-23）：`charvar extract` 新增图片反推通路 `--image <图片>`：给一张没有提示词的图片，走多模态 LLM 反推同一套 5 字段卡片（title/tags/kind 恒 image/raw_prompt 新写的完整提示词/keypoints_prompt 全中文结构化分段）。`--lang en|zh`（缺省 en）选 raw_prompt 语言；`--model` 指定视觉模型；图片走 reference_images 预处理（长边 1024 / JPEG q85）；不复刻签名水印、不臆测生成模型 tag；`--signature` 仅文本模式。细则 docs/提示词提取.md。
 1.20.0（2026-12-19）：**OpenRouter 生图接入透明背景与输出格式**：`charvar image openrouter --background transparent [--output-format png]`（自动配 png/webp、jpeg+透明提交前拦；模型清单声明 `background`/`output_format` 才发，被 provider 拒收自动降级记探测缓存）；`charvar image models [--transparent]` 列枚举/筛透明模型；图片页与预设页 OpenRouter 面板新增「背景」「输出格式」下拉（随模型能力显隐）；透明产物的缩略图/WebP 版保留 alpha，结果/manifest 记 background/output_format/has_alpha。GIF 通路已有 `--background`（gpt-image-2.6 声明 transparent），`gif models` 同步显示背景枚举。细则 docs/透明背景与输出格式.md。

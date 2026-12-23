@@ -770,6 +770,30 @@ def test_subject_prompt_apply_saves_to_db(_export_env, monkeypatch):
     assert row["prompt"] == "front prompt here"
 
 
+def test_subject_prompt_requirement_option(_export_env, monkeypatch):
+    calls: list = []
+    _fake_chat_json(monkeypatch, "p", calls)
+    result = runner.invoke(
+        cli.app,
+        [
+            "subject", "prompt", "front", "--material", "描述", "--json",
+            "--requirement", "不穿鞋",
+            "--requirement", "摘掉墨镜",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert data["requirement"] == "不穿鞋\n摘掉墨镜"
+    system = calls[0][0]["content"]
+    assert "【用户补充要求】" in system and "不穿鞋" in system and "摘掉墨镜" in system
+    # 没给 requirement 时 JSON 不出现该字段
+    calls.clear()
+    _fake_chat_json(monkeypatch, "p", calls)
+    result = runner.invoke(cli.app, ["subject", "prompt", "front", "--material", "描述", "--json"])
+    assert result.exit_code == 0, result.output
+    assert "requirement" not in json.loads(result.stdout)
+
+
 def test_subject_prompt_apply_requires_db_subject(_export_env, monkeypatch, tmp_path):
     """--apply 但主体只在 YAML 里、没入库 → 明确报错（不悄悄建行）。"""
     _fake_chat_json(monkeypatch, "p")

@@ -533,6 +533,10 @@ def subject_prompt(
         None, "--template", help="「角色全场景通用提示词模板」.md（缺省链：显式 > 档案同目录同名 <id>.md > DB 模板）"
     ),
     lang: str = typer.Option("any", "--lang", help="zh=强制中文 / en=强制英文 / any=不写语言规定（缺省，输出跟随材料语言）"),
+    requirement: Optional[list[str]] = typer.Option(
+        None, "--requirement",
+        help="用户补充要求（非必填，可重复；最高优先级）：如「不穿鞋」「摘掉墨镜」「加一顶草帽」——涉及本槽位不展示的部位时该槽位自动忽略",
+    ),
     apply: bool = typer.Option(False, "--apply", help="起草完写回 DB 槽位草稿（只写 prompt 不动状态机；需主体已入库）"),
     out: Optional[Path] = typer.Option(None, "--out", help="写文件：单槽=文件路径；--all=目录（落 <kind>.txt）"),
     json_out: bool = typer.Option(False, "--json", help="结果以 JSON 输出（外部 agent）"),
@@ -638,10 +642,14 @@ def subject_prompt(
     with storage.connect() as conn:
         config = settings_service.llm_overrides(conn)
 
+    requirement_text = "\n".join(
+        str(x).strip() for x in (requirement or []) if str(x).strip()
+    )
     results: list[dict] = []
     for k in kinds:
         messages = draft_subject_image_prompt_messages(
             profile, k, template_text, material=material_text, language=lang,
+            requirement=requirement_text,
         )
         try:
             data = llm_service.chat_json(
@@ -674,6 +682,8 @@ def subject_prompt(
             payload = {**results[0], "language": lang}
         if profile is not None:
             payload["subject_id"] = profile.id
+        if requirement_text:
+            payload["requirement"] = requirement_text
         typer.echo(json.dumps(payload, ensure_ascii=False))
         return
 

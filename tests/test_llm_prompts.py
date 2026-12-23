@@ -24,6 +24,50 @@ def test_draft_character_sheet_carries_layout_rules():
     assert "不添加文字、标注、分格线" in text
 
 
+def test_draft_slot_shared_rules_and_visibility():
+    """槽位起草：共享规则（配饰/穿着/画风/去滤镜/鞋袜）注入；每个槽位写明只看得到什么。"""
+    for kind in ("character_sheet", "headshot", "portrait", "front", "side", "behind"):
+        system = draft_subject_image_prompt_messages(_subject(), kind, "")[0]["content"]
+        for phrase in (
+            "画风固定", "不混搭、不漂移",
+            "滤镜", "CCD", "低画质",
+            "服装穿着状态", "滑落", "衣服抱在手里",
+            "配饰保留", "墨镜", "头盔",
+            "只写本槽位看得见的内容",
+        ):
+            assert phrase in system, (kind, phrase)
+    headshot = draft_subject_image_prompt_messages(_subject(), "headshot", "")[0]["content"]
+    for phrase in ("只写腰部以上", "不写腰部以下", "不补全下半身"):
+        assert phrase in headshot
+    portrait = draft_subject_image_prompt_messages(_subject(), "portrait", "")[0]["content"]
+    for phrase in ("只写锁骨以上", "不写锁骨以下的任何东西", "服装留在取景范围外", "帽子、头巾、发带、围巾与颈饰"):
+        assert phrase in portrait
+    behind = draft_subject_image_prompt_messages(_subject(), "behind", "")[0]["content"]
+    for phrase in ("只写背面能看到的内容", "不写表情与正面五官", "不得画到背面", "不回头"):
+        assert phrase in behind
+    side = draft_subject_image_prompt_messages(_subject(), "side", "")[0]["content"]
+    for phrase in ("只写侧面能看到的内容", "远侧手脚与被遮挡", "不镜像"):
+        assert phrase in side
+    for kind in ("character_sheet", "front", "side", "behind"):
+        text = draft_subject_image_prompt_messages(_subject(), kind, "")[0]["content"]
+        assert "赤足" in text and "不补鞋袜" in text, kind
+
+
+def test_draft_requirement_injection_and_truncation():
+    plain = draft_subject_image_prompt_messages(_subject(), "front", "")[0]["content"]
+    assert "【用户补充要求】" not in plain
+    with_req = draft_subject_image_prompt_messages(
+        _subject(), "front", "", requirement="不穿鞋\n摘掉墨镜"
+    )[0]["content"]
+    assert "【用户补充要求】" in with_req and "不穿鞋" in with_req and "摘掉墨镜" in with_req
+    assert "最高优先级" in with_req and "本槽位直接忽略" in with_req
+    long_req = "要求" * 2000
+    truncated = draft_subject_image_prompt_messages(
+        _subject(), "portrait", "", requirement=long_req
+    )[0]["content"]
+    assert "已截断" in truncated
+
+
 def test_draft_edit_kinds_reference_image1():
     for kind in ("headshot", "portrait", "front", "side", "behind"):
         msgs = draft_subject_image_prompt_messages(_subject(), kind, "")
