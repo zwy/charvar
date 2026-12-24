@@ -1,0 +1,104 @@
+name: muse50_image_prompts
+type: recipe
+version: 1
+title: Muse50 图鉴·Image 2 关键帧＆参考表（#01–#08 中文提示词）
+doc: muse50_image_prompts.md
+seed: 0
+steps:
+- kind: adhoc_image
+  label: 01-自然光咖啡馆商品关键帧
+  manual: false
+  backend: comfyui
+  aspect: "9:16"
+  resolution: 1k
+  seed: 20261224
+  prompt: |
+    竖版 9:16，写实的清晨咖啡馆桌面。
+    木质桌面中央放着一杯带水珠的透明玻璃杯【冰抹茶拿铁】。
+    背景是柔和晨光与观叶植物，以浅景深虚化，画面四周留出可供镜头移动的余白。
+    电影感色彩，商品广告级质感，不要出现文字和 logo。
+
+- kind: adhoc_image
+  label: 02-极简白桌数码产品
+  manual: false
+  backend: comfyui
+  aspect: "9:16"
+  resolution: 1k
+  seed: 20261225
+  prompt: |
+    竖版 9:16，干净清爽的白色工作桌 45 度斜俯拍。
+    中央放着一副哑光质感的【最新无线耳机】，远处不经意地摆着笔记本电脑和马克杯。
+    窗外柔和的自然光与细腻阴影，类似苹果广告的洗练色调，画面零噪点。
+
+- kind: adhoc_image
+  label: 03-角色三面图与表情参考表
+  manual: false
+  backend: comfyui
+  aspect: "16:9"
+  resolution: 1k
+  seed: 20261226
+  prompt: |
+    横版 16:9，纯白背景的角色设计参考表。
+    【30 多岁创作者气质的女性动漫角色，藏青色针织衫，圆框眼镜，黑发波波头】。
+    从左到右等距排列「正面全身」「侧面全身」「微笑半身像」「惊讶表情」。
+    线条粗细、配色、比例完全统一，采用最适合做视频参考素材的平光照明。
+
+- kind: adhoc_image
+  label: 04-美妆护肤高级棚拍
+  manual: false
+  backend: comfyui
+  aspect: "9:16"
+  resolution: 1k
+  seed: 20261227
+  prompt: |
+    竖版 9:16，高级感大理石台座上放着一瓶【透明玻璃精华液瓶】。
+    水面般细腻的光线反射，瓶身周围点缀透明水珠。
+    背景是淡香槟金色的柔和渐变，百货品牌广告水准的打光。
+
+- kind: adhoc_image
+  label: 05-热气料理特写
+  manual: false
+  backend: comfyui
+  aspect: "9:16"
+  resolution: 1k
+  seed: 20261228
+  prompt: |
+    竖版 9:16，安静的木制吧台上放着一碗刚做好的【特制味噌拉面】。
+    碗中升起细腻的热气，汤面的光泽、配料的色彩用微距镜头清晰捕捉。
+    背景用暖色店内灯光的圆形光斑表现，令人食欲大开的诱人成片。
+
+- kind: adhoc_image
+  label: 06-运动鞋与黄昏街道合成
+  manual: false
+  backend: comfyui
+  aspect: "16:9"
+  resolution: 1k
+  seed: 20261229
+  prompt: |
+    横版 16:9。一双造型干净、带品牌标志的【自家品牌运动鞋】，自然地摆放在【黄昏的混凝土街道】地面上。
+    运动鞋的造型、logo、颜色保持鲜明完整，与地面的接触阴影和夕阳的反射光融合得毫不违和，呈现实拍外景般的真实感。
+
+- kind: adhoc_image
+  label: 07-留白设计横幅
+  manual: false
+  backend: comfyui
+  aspect: "16:9"
+  resolution: 1k
+  seed: 20261230
+  prompt: |
+    横版 16:9，干净的米白色背景的现代科技风讲解横幅素材。
+    左侧放立体的【电影摄影机与音频波形】极简图标，
+    右侧 70% 留作干净留白，方便后面加标题文字。
+    以藏青与翡翠绿为主色调，辨识度高的设计，画面内不要出现任何文字。
+
+- kind: adhoc_image
+  label: 08-雨后霓虹夜景
+  manual: false
+  backend: comfyui
+  aspect: "21:9"
+  resolution: 1k
+  seed: 20261231
+  prompt: |
+    横版 21:9，宽银幕比例。低机位拍摄雨后的东京新宿小巷。
+    湿润的柏油路反射着蓝色和品红色的霓虹招牌，远处是一个收着伞的人物剪影。
+    变形镜头特有的横向光晕，35mm 胶片颗粒，电影某一幕般的氛围感。
