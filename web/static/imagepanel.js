@@ -36,7 +36,9 @@ const ImagePanel = (() => {
     const $id = (name) => $(`#${prefix}-${name}`);
     const st = {
       comfyTier: "2k",   // ComfyUI 分辨率档（记住上次选择，切供应商不丢）
-      orResolution: "",  // OpenRouter 分辨率（记住上次选择）
+      orResolution: "",  // OpenRouter 分辨率（记住上次选择；空 = 跟随设置页生效默认）
+      orQuality: "",     // OpenRouter 质量档（记住上次选择；空 = 跟随设置页生效默认）
+      capsMode: "t2i",   // 最近一次拉能力用的模式（applyCaps 据此取该模式的设置页生效默认）
       caps: null,        // 当前 OR 模型能力（清单 supported_parameters 推导）
       modeModel: "",     // OR 当前模型（跟随设置页，面板不选模型）
       capsToken: 0,      // 后端/模式切换的竞态守卫：只采纳最后一次拉取的能力
@@ -54,6 +56,7 @@ const ImagePanel = (() => {
       st.capsLoading = true;
       cfg.onRender();
       st.modeModel = "";
+      st.capsMode = mode;
       try {
         if (!settings) settings = await api("/settings");
         st.openrouterSettings = settings;
@@ -87,30 +90,39 @@ const ImagePanel = (() => {
 
     function applyCaps(caps) {
       st.caps = caps || null;
+      // 该模式的设置页生效默认（DB > env > 模型默认）：空值选项 = 真跟随（发空串，后端走设置页链）
+      const eff =
+        (((st.openrouterSettings || {}).openrouter_image_default || {})[st.capsMode]) || {};
+      const followLabel = (value, values) => {
+        const v = String(value || "").trim();
+        if (!v) return "跟随设置默认";
+        const ok = !values.length || values.some((x) => String(x).toLowerCase() === v.toLowerCase());
+        return `跟随设置默认（${escapeHtml(v)}${ok ? "" : "，模型不支持不发送"}）`;
+      };
       const resSelect = $id("resolution");
       const resField = $id("resolution-field");
       const enums = (caps && caps.resolutions) || [];
       if (enums.length) {
-        resSelect.innerHTML = [`<option value="">跟随设置默认</option>`]
+        resSelect.innerHTML = [`<option value="">${followLabel(eff.resolution, enums)}</option>`]
           .concat(enums.map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`))
           .join("");
-        // 默认 2K（枚举里有，大小写不敏感）；上次选过且还在枚举里就沿用
-        const twoK = enums.find((v) => String(v).toLowerCase() === "2k");
+        // 上次显式选过且还在枚举里就沿用；否则空 = 跟随设置页（别硬编码 2K）
         const keep = enums.find((v) => v === st.orResolution);
-        resSelect.value = keep || twoK || "";
+        resSelect.value = keep || "";
         resField.hidden = false;
       } else {
-        // muse-image 这类清单为空的模型：档位只跟设置页/env，面板不造参数
+        // 清单没声明 resolution 的模型（如 gpt-image 系）：档位只跟设置页/env，面板不造参数
         resSelect.innerHTML = `<option value=""></option>`;
         resSelect.value = "";
         resField.hidden = true;
       }
       const qualities = (caps && caps.qualities) || [];
       const qSelect = $id("quality");
-      qSelect.innerHTML = [`<option value="">跟随设置默认</option>`]
+      qSelect.innerHTML = [`<option value="">${followLabel(eff.quality, qualities)}</option>`]
         .concat(qualities.map((q) => `<option value="${escapeHtml(q)}">${escapeHtml(q)}</option>`))
         .join("");
-      qSelect.value = "";
+      const qKeep = qualities.find((q) => q === st.orQuality);
+      qSelect.value = qKeep || "";
       $id("quality-field").hidden = qualities.length === 0;
       const backgrounds = (caps && caps.backgrounds) || [];
       const bgSelect = $id("background");
@@ -234,6 +246,10 @@ const ImagePanel = (() => {
         else if (backend === "openrouter") st.orResolution = $id("resolution").value;
         cfg.onRender();
       });
+      $id("quality").addEventListener("change", () => {
+        if (cfg.getBackend() === "openrouter") st.orQuality = $id("quality").value;
+        cfg.onRender();
+      });
       $id("model-select").addEventListener("change", () => {
         // 即梦：换模型 → 分辨率档随模型重配
         applyDreaminaResolutionOptions(cfg.getDreaminaDefaults() || {});
@@ -256,6 +272,7 @@ const ImagePanel = (() => {
       bind,
       get comfyTier() { return st.comfyTier; },
       get orResolution() { return st.orResolution; },
+      get orQuality() { return st.orQuality; },
       get caps() { return st.caps; },
       get modeModel() { return st.modeModel; },
       get capsLoading() { return st.capsLoading; },

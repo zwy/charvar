@@ -4,39 +4,59 @@
    拆页改动：不再跨页调 gen 页的 refreshGenBackendPanel（真跳页后 gen 页加载时本来就重算）。 *//* ---------- 设置 ---------- */
 const ASPECT_OPTIONS = ["3:4", "4:5", "1:1", "16:9", "4:3", "9:16", "9:20", "2:3", "3:2", "21:9"];
 
-/* OpenRouter 设置页：两种模式（t2i 文生图 / i2i 图片编辑）各一个模型下拉，
-   只给两个可选模型；其他参数不在这里选 —— 靠模型默认（muse-image-2 → 4K + png），
-   模型清单不支持的参数 charvar 不会发送。 */
-const OR_SETTING_MODELS = ["meta/muse-image-2", "openai/gpt-image-2.6-sunburst"];
-const OR_SETTING_DEFAULT_MODEL = "meta/muse-image-2";
-let OR_SAVED_EXTRA = { t2i_resolution: "", t2i_quality: "", i2i_resolution: "", i2i_quality: "" };
+/* OpenRouter 设置页：两种模式（t2i 文生图 / i2i 图片编辑）各一组模型 + 档位。
+   模型选完按 api-response.json 的 supported_parameters 动态加载档位；
+   该模型不支持的重置为空（空 = 请求显式值 > env 默认 > 不发送）。 */
+let OR_MODEL_OPTIONS = []; // /openrouter/models 的 [{id, name}]
 const OR_CAPS_BY_MODE = { t2i: null, i2i: null };
 
 function orModelOptionsHtml() {
-  return OR_SETTING_MODELS.map(
-    (id) => `<option value="${escapeHtml(id)}">${escapeHtml(id)}</option>`
-  ).join("");
+  const parts = [`<option value="">（跟随 env 默认）</option>`];
+  for (const m of OR_MODEL_OPTIONS) {
+    parts.push(`<option value="${escapeHtml(m.id)}">${escapeHtml(modelLabel(m.id, m.name))}</option>`);
+  }
+  return parts.join("");
 }
 
 async function fillOpenRouterSettingParams(mode, settings, modelOverride = null) {
   const or = (settings && settings.openrouter) || {};
-  const sel = $(`#set-or-${mode}-model`);
-  sel.innerHTML = orModelOptionsHtml();
-  const stored = or[`${mode}_model`] || "";
   // modelOverride：用户刚在下拉里选了还没保存的值（设置页存的值此刻是旧的）
-  const chosen = modelOverride != null ? modelOverride : stored;
-  const fallback =
-    (mode === "t2i" ? settings.openrouter_default_t2i_model : settings.openrouter_default_i2i_model) || "";
-  sel.value = OR_SETTING_MODELS.includes(chosen)
-    ? chosen
-    : (OR_SETTING_MODELS.includes(fallback) ? fallback : OR_SETTING_DEFAULT_MODEL);
-  const hints = [];
+  const modelValue = modelOverride != null ? modelOverride : (or[`${mode}_model`] || "");
+  $(`#set-or-${mode}-model`).value = modelValue;
+  const effectiveModel =
+    modelValue ||
+    (mode === "t2i" ? settings.openrouter_default_t2i_model : settings.openrouter_default_i2i_model) ||
+    "";
   let caps = null;
-  try {
-    caps = await api(`/openrouter/capabilities?model=${encodeURIComponent(sel.value)}`);
-  } catch {} // 清单读不到就不提示
+  if (effectiveModel) {
+    try {
+      caps = await api(`/openrouter/capabilities?model=${encodeURIComponent(effectiveModel)}`);
+    } catch {} // 清单读不到就先不带档位，保存的值仍会原样存
+  }
   OR_CAPS_BY_MODE[mode] = caps;
+
+  const resEnums = (caps && caps.resolutions) || [];
+  const qEnums = (caps && caps.qualities) || [];
+  const resSel = $(`#set-or-${mode}-resolution`);
+  const resField = $(`#set-or-${mode}-res-field`);
+  const qSel = $(`#set-or-${mode}-quality`);
+  const qField = $(`#set-or-${mode}-quality-field`);
+  const optionHtml = (values) =>
+    [`<option value="">（模型默认 / 不发送）</option>`]
+      .concat(values.map((v) => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`))
+      .join("");
+  resSel.innerHTML = optionHtml(resEnums);
+  resField.hidden = resEnums.length === 0;
+  // 模型换了 → 不在枚举里的旧值重置为空
+  const storedRes = or[`${mode}_resolution`] || "";
+  resSel.value = storedRes && resEnums.some((v) => v.toLowerCase() === storedRes.toLowerCase()) ? storedRes : "";
+  qSel.innerHTML = optionHtml(qEnums);
+  qField.hidden = qEnums.length === 0;
+  const storedQ = or[`${mode}_quality`] || "";
+  qSel.value = storedQ && qEnums.some((v) => v.toLowerCase() === storedQ.toLowerCase()) ? storedQ : "";
+
   // 模式不匹配的模型给个警示：只支持文生图的模型不能当图片编辑模型
+  const hints = [];
   if (caps && caps.supports_references === false && mode === "i2i") {
     hints.push(`图片编辑模型 ${caps.model} 只支持文生图（清单里没有 image 输入），带参考图的生图会失败`);
   }
@@ -52,13 +72,20 @@ async function refreshOpenRouterSettingFields(settings) {
   if (hintEl) hintEl.textContent = t2iHints.concat(i2iHints).join("｜");
 }
 
-/* 模型换了 → 只更新提示（档位不再手选） */
+/* 模型换了 → 该模式的档位按新模型能力重算（不支持的重置为空） */
 async function onOpenRouterSettingModelChange(mode) {
   try {
     const settings = await api("/settings");
+    // 本次切换模式的警示要留下（此前被丢弃：换 i2i 模型时「只支持文生图」的提示就不显示）
     const hints = await fillOpenRouterSettingParams(mode, settings, $(`#set-or-${mode}-model`).value.trim());
     const hintEl = $("#or-model-hints");
-    if (hintEl) hintEl.textContent = hints.join("｜");
+    const otherMode = mode === "t2i" ? "i2i" : "t2i";
+    const otherHints = OR_CAPS_BY_MODE[otherMode]
+      ? (otherMode === "i2i" && OR_CAPS_BY_MODE[otherMode].supports_references === false
+          ? [`图片编辑模型 ${OR_CAPS_BY_MODE[otherMode].model} 只支持文生图（清单里没有 image 输入），带参考图的生图会失败`]
+          : [])
+      : [];
+    if (hintEl) hintEl.textContent = hints.concat(otherHints).join("｜");
   } catch {}
 }
 
@@ -89,15 +116,23 @@ async function loadSettings() {
     if ($("#set-ups-backend")) $("#set-ups-backend").value = up.backend || "comfyui";
     if ($("#set-ups-target")) $("#set-ups-target").value = ["720p", "1080p", "4k"].includes(up.target) ? up.target : "1080p";
     if ($("#set-ups-image-target")) $("#set-ups-image-target").value = ["2k", "4k"].includes(up.image_target) ? up.image_target : "2k";
-    // OpenRouter 生图：只选模型（两个固定选项）；分辨率/质量不在页面选，
-    // 靠模型默认（muse-image-2 → 4K + png）→ 落库的旧档位原样保留不丢
+    try {
+      const models = await api("/openrouter/models");
+      OR_MODEL_OPTIONS = models.models || [];
+    } catch {} // 清单读不到时下拉里只剩「跟随 env 默认」
+    // 已存的模型值必须在下拉里，否则赋值会静默失败，下一次保存还会把它清掉
     const or = settings.openrouter || {};
-    OR_SAVED_EXTRA = {
-      t2i_resolution: or.t2i_resolution || "",
-      t2i_quality: or.t2i_quality || "",
-      i2i_resolution: or.i2i_resolution || "",
-      i2i_quality: or.i2i_quality || "",
-    };
+    for (const mode of ["t2i", "i2i"]) {
+      const stored = or[`${mode}_model`];
+      if (stored && !OR_MODEL_OPTIONS.some((m) => m.id === stored)) {
+        OR_MODEL_OPTIONS.push({ id: stored, name: `${stored}（不在当前清单里）` });
+      }
+    }
+    const optionsHtml = orModelOptionsHtml();
+    $("#set-or-t2i-model").innerHTML = optionsHtml;
+    $("#set-or-i2i-model").innerHTML = optionsHtml;
+    const list = $("#or-model-options");
+    list.innerHTML = OR_MODEL_OPTIONS.map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(modelLabel(m.id, m.name))}</option>`).join("");
     await refreshOpenRouterSettingFields(settings);
     $("#set-or-base").value = or.base_url || "";
     $("#set-or-key").value = "";
@@ -251,17 +286,17 @@ $("#btn-settings-save").addEventListener("click", async () => {
     model: $("#set-llm-model").value.trim(),
   };
   // openrouter：凭据整行发送（base_url/model 空串要能落库=回到 env）；
-  // api_key 空串 = 后端保留已存值；分辨率/质量页面不再选，按原值回传不丢
-  // （空 = 用模型默认：muse-image-2 → 4K + png）
+  // api_key 空串 = 后端保留已存值；分辨率/质量收不起来（模型没声明）时
+  // select 值就是空串 → 落库空 = env 默认
   patch.openrouter = {
     base_url: $("#set-or-base").value.trim(),
     api_key: $("#set-or-key").value.trim(),
     t2i_model: $("#set-or-t2i-model").value.trim(),
-    t2i_resolution: OR_SAVED_EXTRA.t2i_resolution,
-    t2i_quality: OR_SAVED_EXTRA.t2i_quality,
+    t2i_resolution: $("#set-or-t2i-res-field").hidden ? "" : $("#set-or-t2i-resolution").value,
+    t2i_quality: $("#set-or-t2i-quality-field").hidden ? "" : $("#set-or-t2i-quality").value,
     i2i_model: $("#set-or-i2i-model").value.trim(),
-    i2i_resolution: OR_SAVED_EXTRA.i2i_resolution,
-    i2i_quality: OR_SAVED_EXTRA.i2i_quality,
+    i2i_resolution: $("#set-or-i2i-res-field").hidden ? "" : $("#set-or-i2i-resolution").value,
+    i2i_quality: $("#set-or-i2i-quality-field").hidden ? "" : $("#set-or-i2i-quality").value,
   };
   // 即梦：model 空串 = 落库为空 = 回到 env / CLI 默认；分辨率档空 = env（2K）默认
   patch.dreamina = {

@@ -1273,6 +1273,8 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
         # 模型默认按模式给（env 兜底链在 resolve_model 里），供设置页占位提示
         data["openrouter_default_t2i_model"] = openrouter_image.resolve_model(mode="t2i")
         data["openrouter_default_i2i_model"] = openrouter_image.resolve_model(mode="i2i")
+        # 生图生效默认（DB > env > 模型默认），供面板「跟随设置默认（4K）」标签显示真实默认
+        data["openrouter_image_default"] = settings_service.openrouter_image_defaults(settings)
         # 视频：默认链 DB > OP_VIDEO_MODEL > heygen，供设置页占位提示
         data["openrouter_video_default_model"] = openrouter_video.resolve_model(
             settings.openrouter_video.model

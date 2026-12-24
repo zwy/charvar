@@ -327,17 +327,17 @@ def openrouter_credentials(conn: sqlite3.Connection) -> dict[str, str]:
     }
 
 
-def openrouter_mode_config(conn: sqlite3.Connection) -> dict[str, dict[str, str]]:
-    """每个生图模式（t2i 文生图 / i2i 图片编辑）的生效配置：DB > env。
+def openrouter_image_defaults(settings: "AppSettings") -> dict[str, dict[str, str]]:
+    """从已加载的 AppSettings 算 OpenRouter 生图每个模式（t2i/i2i）的生效配置（不查库）。
 
     - model 走 openrouter_image.resolve_model 的完整链路（DB 值 > 模式 env >
       旧 OP_IMAGE_MODEL > 默认）；
-    - resolution / quality 这里只做 DB > env 的合并，**枚举校验留给调用时**
-      （openrouter_image 按 api-response.json 动态判断，清单一句话说不准）。
+    - resolution 是 DB > env > 模型默认（muse-image-2 → 4K）；
+    - quality 只做 DB > env 合并（没有模型默认）；
+    - **枚举校验留给调用时**（openrouter_image 按 api-response.json 动态判断）。
     """
     from charvar import openrouter_image
 
-    settings = get_settings(conn)
     ors = settings.openrouter
     modes: dict[str, dict[str, str]] = {}
     for mode, model_attr in (("t2i", "t2i_model"), ("i2i", "i2i_model")):
@@ -346,7 +346,6 @@ def openrouter_mode_config(conn: sqlite3.Connection) -> dict[str, dict[str, str]
         )
         modes[mode] = {
             "model": model,
-            # DB > env > 模型默认（muse-image-2 → 4K，设置页不再让人选档位）
             "resolution": getattr(ors, f"{mode}_resolution").strip()
             or openrouter_image.env_mode_value(mode, "resolution")
             or openrouter_image.model_default_resolution(model),
@@ -356,6 +355,11 @@ def openrouter_mode_config(conn: sqlite3.Connection) -> dict[str, dict[str, str]
             "output_format": openrouter_image.model_default_output_format(model),
         }
     return modes
+
+
+def openrouter_mode_config(conn: sqlite3.Connection) -> dict[str, dict[str, str]]:
+    """每个生图模式（t2i / i2i）的生效配置：读库后交给 openrouter_image_defaults。"""
+    return openrouter_image_defaults(get_settings(conn))
 
 
 def dreamina_image_defaults(settings: "AppSettings") -> dict[str, str]:

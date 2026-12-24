@@ -224,3 +224,33 @@ def test_dreamina_video_group(client, tmp_path):
     client.put("/settings", json={"dreamina_video": {"model": ""}})
     got = client.get("/settings").json()
     assert got["dreamina_video_default_model"] == "seedance_2.0_fast_vip"
+
+
+def test_settings_payload_openrouter_image_default(client, monkeypatch):
+    """面板「跟随设置默认（4K / low）」标签的数据源：DB > env > 模型默认。"""
+    for key in (
+        "OP_IMAGE_MODEL",
+        "OP_IMAGE_T2I_MODEL",
+        "OP_IMAGE_I2I_MODEL",
+        "OP_IMAGE_T2I_RESOLUTION",
+        "OP_IMAGE_I2I_RESOLUTION",
+        "OP_IMAGE_T2I_QUALITY",
+        "OP_IMAGE_I2I_QUALITY",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    client.put(
+        "/settings",
+        json={
+            "openrouter": {
+                "t2i_model": "openai/gpt-image-2.6-sunburst",
+                "t2i_quality": "low",
+                "i2i_model": "meta/muse-image-2",
+                "i2i_resolution": "4K",
+            }
+        },
+    )
+    defaults = client.get("/settings").json()["openrouter_image_default"]
+    assert defaults["t2i"]["model"] == "openai/gpt-image-2.6-sunburst"
+    assert defaults["t2i"]["quality"] == "low"
+    assert defaults["i2i"]["model"] == "meta/muse-image-2"
+    assert defaults["i2i"]["resolution"] == "4K"
