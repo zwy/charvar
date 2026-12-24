@@ -2216,13 +2216,23 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
         offset: int = Query(0, ge=0),
         q: str = Query("", description="搜索词（空白分词 AND；匹配提示词/run_id/日期/seed/模型/供应商…）"),
         backend: str = Query("", description="按供应商筛（comfyui / openrouter / dreamina；空=全部）"),
+        favorite: bool = Query(False, description="只看已收藏"),
     ) -> list[dict[str, Any]]:
-        """最近的 图片记录（读 manifest.json；不落 runs 表），支持搜索/供应商筛选。
+        """最近的 图片记录（读 manifest.json；不落 runs 表），支持搜索/供应商/收藏筛选。
 
         列表本体保持裸数组（老调用方不受影响）；总数走 X-Total-Count 响应头（过滤后），给「最近生成」翻页。
+        记录带 favorited（adhoc_favorites 用户层表）。
         """
-        response.headers["X-Total-Count"] = str(adhoc_service.count_recent(q=q, backend=backend))
-        return adhoc_service.list_recent(limit, offset, q=q, backend=backend)
+        with _db() as conn:
+            favorites = adhoc_service.favorite_run_ids(conn)
+        response.headers["X-Total-Count"] = str(
+            adhoc_service.count_recent(
+                q=q, backend=backend, favorite_only=favorite, favorites=favorites
+            )
+        )
+        return adhoc_service.list_recent(
+            limit, offset, q=q, backend=backend, favorite_only=favorite, favorites=favorites
+        )
 
     @app.get("/adhoc/{run_id}/image")
     def api_adhoc_image(run_id: str) -> FileResponse:
@@ -2279,7 +2289,21 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
             raise HTTPException(404, str(exc)) from exc
         except adhoc_service.AdhocError as exc:
             raise HTTPException(400, str(exc)) from exc
+        with _db() as conn:
+            adhoc_service.clear_favorite(conn, run_id)
         return {"ok": True, "deleted": run_id}
+
+    @app.post("/adhoc/{run_id}/favorite")
+    def api_adhoc_favorite_post(run_id: str) -> dict[str, Any]:
+        """收藏 / 取消收藏（切换；adhoc_favorites 用户层，不写 manifest）。"""
+        with _db() as conn:
+            try:
+                result = adhoc_service.toggle_favorite(conn, run_id)
+            except FileNotFoundError as exc:
+                raise HTTPException(404, str(exc)) from exc
+            except adhoc_service.AdhocError as exc:
+                raise HTTPException(400, str(exc)) from exc
+        return {"favorited": result["favorite"]}
 
     # ---- 视频（charvar.adhoc_video：web 与 CLI charvar video 同一通路） ----
     # 注意路由声明顺序：字面路径（/videos/models、/videos/references…）必须在

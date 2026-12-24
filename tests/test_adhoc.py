@@ -837,3 +837,49 @@ def test_list_recent_cache_tracks_add_delete_and_rewrite(env):
 
     shutil.rmtree(adhoc.run_dir("adhoc_20300101-000001_aa1"))
     assert [r["run_id"] for r in adhoc.list_recent()] == ["adhoc_20300101-000002_aa2"]
+
+
+# ---------- 收藏 ----------
+
+
+def test_favorites_toggle_and_filter(env):
+    _touch_recent_run(env, "adhoc_20300101-000001_aa1", {
+        "created_at": "2030-01-01 10:00:01", "request": {"prompt": "a red apple"},
+    })
+    _touch_recent_run(env, "adhoc_20300101-000002_aa2", {
+        "created_at": "2030-01-02 10:00:02", "request": {"prompt": "a blue cat"},
+    })
+    with storage.connect() as conn:
+        # 默认未收藏
+        assert [r["favorited"] for r in adhoc.list_recent(favorites=adhoc.favorite_run_ids(conn))] == [
+            False, False,
+        ]
+        # 切换 = 收藏；再切 = 取消
+        assert adhoc.toggle_favorite(conn, "adhoc_20300101-000001_aa1")["favorite"] is True
+        assert adhoc.toggle_favorite(conn, "adhoc_20300101-000001_aa1")["favorite"] is False
+        # 显式设定（幂等）
+        assert adhoc.toggle_favorite(conn, "adhoc_20300101-000001_aa1", favorite=True)["favorite"] is True
+        assert adhoc.toggle_favorite(conn, "adhoc_20300101-000001_aa1", favorite=True)["favorite"] is True
+        favs = adhoc.favorite_run_ids(conn)
+        assert favs == {"adhoc_20300101-000001_aa1"}
+        # 列表记录带 favorited；favorite_only 过滤；计数同口径
+        recs = adhoc.list_recent(favorites=favs)
+        assert [(r["run_id"], r["favorited"]) for r in recs] == [
+            ("adhoc_20300101-000002_aa2", False),
+            ("adhoc_20300101-000001_aa1", True),
+        ]
+        only = adhoc.list_recent(favorite_only=True, favorites=favs)
+        assert [r["run_id"] for r in only] == ["adhoc_20300101-000001_aa1"]
+        assert only[0]["favorited"] is True
+        assert adhoc.count_recent(favorite_only=True, favorites=favs) == 1
+        assert adhoc.count_recent() == 2
+        # 收藏筛选与搜索叠加
+        assert adhoc.list_recent(q="blue", favorite_only=True, favorites=favs) == []
+        # 删记录时清收藏行
+        adhoc.clear_favorite(conn, "adhoc_20300101-000001_aa1")
+        assert adhoc.favorite_run_ids(conn) == set()
+    with storage.connect() as conn:
+        with pytest.raises(FileNotFoundError):
+            adhoc.toggle_favorite(conn, "adhoc_20300101-000099_nope")
+        with pytest.raises(adhoc.AdhocError):
+            adhoc.toggle_favorite(conn, "../evil")

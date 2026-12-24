@@ -29,6 +29,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import sqlite3
 import time
 import uuid
 from pathlib import Path
@@ -353,41 +354,103 @@ def _recent_entries() -> list[tuple[dict[str, Any], str]]:
     return ordered
 
 
-def _filter_recent(q: str = "", backend: str = "") -> list[dict[str, Any]]:
-    """按 backend（精确）与 q（空白分词、全部 AND 子串命中，大小写不敏感）过滤。
+def _filter_recent(
+    q: str = "",
+    backend: str = "",
+    *,
+    favorite_only: bool = False,
+    favorites: set[str] | None = None,
+) -> list[dict[str, Any]]:
+    """按 backend（精确）、收藏筛选与 q（空白分词、全部 AND 子串命中，大小写不敏感）过滤。
 
     与前端 core.js 的 matchesQuery 同一语义；q 匹配提示词、负向提示词、run_id、
     日期、画幅/分辨率、seed、模型、供应商（含「即梦」别名）。
+    favorites 是已收藏 run_id 集合（来自 adhoc_favorites）；每条记录带 favorited。
     """
     tokens = str(q or "").lower().split()
     backend = str(backend or "").strip().lower()
+    favs = favorites or set()
     out: list[dict[str, Any]] = []
     for record, haystack in _recent_entries():
         if backend and record["backend"].lower() != backend:
             continue
+        if favorite_only and record["run_id"] not in favs:
+            continue
         if tokens and not all(tok in haystack for tok in tokens):
             continue
-        out.append(record)
+        item = dict(record)
+        item["favorited"] = record["run_id"] in favs
+        out.append(item)
     return out
 
 
-def count_recent(q: str = "", backend: str = "") -> int:
-    """「最近生成」总数（可带 q/backend 过滤；与 list_recent 同一口径）。"""
-    return len(_filter_recent(q, backend))
+def count_recent(
+    q: str = "",
+    backend: str = "",
+    *,
+    favorite_only: bool = False,
+    favorites: set[str] | None = None,
+) -> int:
+    """「最近生成」总数（可带 q/backend/favorite_only 过滤；与 list_recent 同一口径）。"""
+    return len(_filter_recent(q, backend, favorite_only=favorite_only, favorites=favorites))
 
 
 def list_recent(
-    limit: int = 20, offset: int = 0, q: str = "", backend: str = ""
+    limit: int = 20,
+    offset: int = 0,
+    q: str = "",
+    backend: str = "",
+    *,
+    favorite_only: bool = False,
+    favorites: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     """最近的 生图记录（读 manifest.json，按时间倒序）。
 
     manifest 是唯一留痕（不落 runs 表），所以这里扫目录（带缓存，见 _recent_entries）；
-    q/backend 过滤在分页之前，offset 是过滤后结果的翻页起点。
-    返回副本，调用方改了不会污染缓存。
+    q/backend/favorite_only 过滤在分页之前，offset 是过滤后结果的翻页起点。
+    返回新 dict，调用方改了不会污染缓存。
     """
-    records = _filter_recent(q, backend)
+    records = _filter_recent(
+        q, backend, favorite_only=favorite_only, favorites=favorites
+    )
     start = max(0, int(offset))
-    return [dict(r) for r in records[start : start + max(1, int(limit))]]
+    return records[start : start + max(1, int(limit))]
+
+
+# ---------- 收藏（adhoc_favorites：用户态，独立于 manifest / 目录扫描） ----------
+
+
+def favorite_run_ids(conn: sqlite3.Connection) -> set[str]:
+    """全部已收藏的 run_id（孤儿行——run 目录已不在——由列表过滤自然忽略）。"""
+    return {row[0] for row in conn.execute("SELECT run_id FROM adhoc_favorites")}
+
+
+def toggle_favorite(
+    conn: sqlite3.Connection, run_id: str, *, favorite: bool | None = None
+) -> dict[str, Any]:
+    """收藏 / 取消收藏（favorite=None 切换；显式 bool 设定）。只认真实存在的记录。"""
+    directory = run_dir(run_id)
+    if not (directory / "manifest.json").exists():
+        raise FileNotFoundError(f"没有记录：{run_id}")
+    exists = conn.execute(
+        "SELECT 1 FROM adhoc_favorites WHERE run_id = ?", (run_id,)
+    ).fetchone()
+    state = not bool(exists) if favorite is None else bool(favorite)
+    if state and not exists:
+        conn.execute(
+            "INSERT INTO adhoc_favorites (run_id, created_at) VALUES (?, ?)",
+            (run_id, storage.utcnow()),
+        )
+    elif not state and exists:
+        conn.execute("DELETE FROM adhoc_favorites WHERE run_id = ?", (run_id,))
+    conn.commit()
+    return {"run_id": run_id, "favorite": state}
+
+
+def clear_favorite(conn: sqlite3.Connection, run_id: str) -> None:
+    """删记录时顺手清收藏行。"""
+    conn.execute("DELETE FROM adhoc_favorites WHERE run_id = ?", (run_id,))
+    conn.commit()
 
 
 

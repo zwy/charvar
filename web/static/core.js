@@ -116,6 +116,45 @@ function errorReason(raw) {
   return s.trim() || String(raw).trim();
 }
 
+/* 图片页「最近生成」收藏徽章（图片页卡片 + 从最近生成选图弹层共用；三库收藏徽章同款）：
+   卡片右上角小徽章，点击只切换收藏、不触发卡片本身的选图/预览；乐观更新、失败回滚。
+   onChange(val) = 每次界面状态变化立即回调；onSettled(val) = 服务端确认后的终态回调
+   （收藏筛选开着时要等确认再重载列表，避免乐观状态与服务端竞态）。 */
+function adhocFavoriteBadge(rec, { onChange = null, onSettled = null } = {}) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "image-fav" + (rec.favorited ? " on" : "");
+  btn.title = "收藏";
+  btn.setAttribute("aria-label", "收藏");
+  btn.textContent = rec.favorited ? "已收藏" : "收藏";
+  const settle = (val) => {
+    rec.favorited = val;
+    btn.classList.toggle("on", val);
+    btn.textContent = val ? "已收藏" : "收藏";
+    if (onChange) onChange(val);
+  };
+  btn.addEventListener("click", async (event) => {
+    event.stopPropagation();
+    event.preventDefault();
+    const want = !rec.favorited;
+    settle(want);
+    btn.disabled = true;
+    let final = want;
+    try {
+      const res = await api(`/adhoc/${encodeURIComponent(rec.run_id)}/favorite`, { method: "POST" });
+      final = !!res.favorited;
+      settle(final);
+    } catch {
+      final = !want;
+      settle(final);
+    } finally {
+      btn.disabled = false;
+    }
+    if (onSettled) onSettled(final);
+  });
+  return btn;
+}
+
 /* 模型下拉条目文案：id 优先（排序与选型都按 id），name 只在跟 id 不同时附带展示
    （gen.js/video.js/tts.js/recipes_genparams.js 共用）。调用方负责对返回值 escapeHtml。 */
 function modelLabel(id, name) {

@@ -209,6 +209,12 @@ CREATE TABLE IF NOT EXISTS costume_favorites (
     created_at TEXT NOT NULL,
     PRIMARY KEY (source_id, item_id)
 );
+CREATE TABLE IF NOT EXISTS adhoc_favorites (
+    -- 图片页「最近生成」收藏（用户层，同三库收藏哲学）：独立于 manifest / 目录扫描；
+    -- 不写 manifest（改 manifest 会触发列表缓存重读，也容易和轮询写盘打架）。
+    run_id TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL
+);
 """
 
 # 已存在的旧库补列（SQLite 无静默 ALTER，逐一尝试即可）

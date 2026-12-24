@@ -486,3 +486,44 @@ def test_list_offset_and_total_header(client):
     resp_b = client.get("/adhoc", params={"backend": "openrouter"})
     assert resp_b.json() == []
     assert resp_b.headers["x-total-count"] == "0"
+
+
+# ---------- 收藏 ----------
+
+
+def test_favorite_toggle_and_list_filter(client, monkeypatch):
+    uploads: list[str] = []
+    _mock_comfy(monkeypatch, uploads, [])
+    a = client.post("/adhoc/generate", json={"prompt": "fav me", "backend": "comfyui"}).json()
+    b = client.post("/adhoc/generate", json={"prompt": "plain", "backend": "comfyui"}).json()
+    recs = client.get("/adhoc?limit=5").json()
+    assert len(recs) == 2
+    assert all(r["favorited"] is False for r in recs)
+
+    resp = client.post(f"/adhoc/{a['run_id']}/favorite")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["favorited"] is True
+
+    favs = client.get("/adhoc?favorite=1")
+    assert [r["run_id"] for r in favs.json()] == [a["run_id"]]
+    assert favs.json()[0]["favorited"] is True
+    assert favs.headers["X-Total-Count"] == "1"
+    # 全量列表里标出收藏态
+    by_id = {r["run_id"]: r for r in client.get("/adhoc?limit=5").json()}
+    assert by_id[a["run_id"]]["favorited"] is True
+    assert by_id[b["run_id"]]["favorited"] is False
+
+    # 再点一次 = 取消收藏
+    assert client.post(f"/adhoc/{a['run_id']}/favorite").json()["favorited"] is False
+    assert client.get("/adhoc?favorite=1").json() == []
+    assert client.get("/adhoc?favorite=1").headers["X-Total-Count"] == "0"
+
+    # 删除记录时一并清收藏行
+    client.post(f"/adhoc/{a['run_id']}/favorite")
+    assert client.delete(f"/adhoc/{a['run_id']}").status_code == 200
+    assert client.get("/adhoc?favorite=1").json() == []
+
+
+def test_favorite_not_found_and_bad_id(client):
+    assert client.post("/adhoc/adhoc_20300101-000099_nope/favorite").status_code == 404
+    assert client.post("/adhoc/bad_id/favorite").status_code == 400

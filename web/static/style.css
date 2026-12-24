@@ -431,7 +431,7 @@ td .caption { color: var(--muted); }
 /* 图片墙：网格布局，阅读顺序 = DOM 顺序（contact sheet、#000 起，编号递增）；
    整图按真实比例展示（不裁切），同行高度差异由 align-items: start 顶部对齐消化 */
 .image-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--sp-3); align-items: start; }
-.image-card { display: flex; flex-direction: column; gap: 6px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-panel); overflow: hidden; cursor: pointer; transition: border-color .18s ease; }
+.image-card { display: flex; flex-direction: column; gap: 6px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-panel); overflow: hidden; cursor: pointer; transition: border-color .18s ease; position: relative; }  /* 收藏徽章（.image-fav）锚 */
 .image-card:hover, .image-card:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .image-card img { display: block; width: 100%; height: auto; object-fit: contain; background: #f4f6f9; }
 .image-card video { display: block; width: 100%; background: #000; border-bottom: 1px solid var(--line); }
@@ -911,14 +911,14 @@ td .caption { color: var(--muted); }
 
 /* ---- 服饰库：收藏 / 编辑 / 换装语义 / 参考图重生成（与 costumegallery.js 配套） ---- */
 .costume-thumb { position: relative; }  /* 卡片收藏星标的锚（.image-card overflow 红线不背星标锅） */
-.costume-fav, .pose-fav, .face-fav {
+.costume-fav, .pose-fav, .face-fav, .image-fav {
   position: absolute; top: 5px; right: 5px; z-index: 1;
   min-height: 0;  /* button 元素吃全站 min-height 35 —— 卡片小徽章压回内容高 */
   padding: 2px 7px; font-size: 11px; line-height: 1; border-radius: 0;
   border: 1px solid var(--line); background: #fff; color: var(--muted);
   cursor: pointer;
 }
-.costume-fav.on, .pose-fav.on, .face-fav.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+.costume-fav.on, .pose-fav.on, .face-fav.on, .image-fav.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
 .costume-kw-actions { display: inline-flex; gap: 4px; margin-left: auto; align-items: center; }  /* 不拉伸徽章：同行的 .btn-sm 复制/编辑钮更高 */
 .costume-edit-ta, .pose-edit-ta {
   width: 100%; min-height: 96px; resize: vertical; font-size: 12px; line-height: 1.5;

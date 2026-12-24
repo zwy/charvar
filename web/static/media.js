@@ -433,7 +433,8 @@ const Media = {
   },
 
   /* 「从最近生成」选图：列图片页最近的出图记录（只列有图的），点卡片即选定。
-     带搜索框（与图片页「最近生成」同一个 /adhoc?q= 接口；供应商名也可搜）。
+     带搜索框 + 全部/♥ 收藏筛选（与图片页「最近生成」同一个 /adhoc?q=&favorite= 接口）；
+     卡片右上角收藏徽章点了不选卡（直接切换收藏）。
      onPick(rec) 收到 /adhoc 列表记录（含 run_id / prompt），由调用方决定装进首帧还是参考图。 */
   pickRecentImage(onPick, { title = "从最近生成选择" } = {}) {
     this.showPanelModal(title, (body, close) => {
@@ -444,15 +445,35 @@ const Media = {
       input.placeholder = "搜索提示词 / run_id / 种子 / 模型 / 日期";
       input.setAttribute("aria-label", "搜索最近生成");
       filter.appendChild(input);
+      const favSeg = document.createElement("div");
+      favSeg.className = "segmented seg-sm";
+      favSeg.setAttribute("role", "group");
+      favSeg.setAttribute("aria-label", "按收藏筛选");
+      favSeg.innerHTML =
+        `<button type="button" class="seg active" data-fav="">全部</button>` +
+        `<button type="button" class="seg" data-fav="1">♥ 收藏</button>`;
+      filter.appendChild(favSeg);
       const grid = document.createElement("div");
       grid.className = "image-grid ref-picker-grid";
       body.replaceChildren(filter, grid);
       let seq = 0;
       let timer = null;
+      let favOnly = false;
+      const emptyHint = (q) => {
+        if (q) {
+          return favOnly
+            ? "没有匹配的收藏图 —— 换个关键词"
+            : "没有匹配的图片记录 —— 换个关键词";
+        }
+        return favOnly
+          ? "还没有收藏的图 —— 在图片页或这里点卡片右上角「收藏」"
+          : "还没有可用的图 —— 先在图片页出几张图";
+      };
       const load = (q) => {
         const mine = ++seq;
         const params = new URLSearchParams({ limit: "48" });
         if (q) params.set("q", q);
+        if (favOnly) params.set("favorite", "1");
         grid.innerHTML = `<span class="hint">加载中…</span>`;
         api(`/adhoc?${params.toString()}`)
           .then((all) => {
@@ -460,9 +481,7 @@ const Media = {
             const records = (all || []).filter((r) => r.has_image);
             grid.innerHTML = "";
             if (!records.length) {
-              grid.innerHTML = q
-                ? `<span class="hint">没有匹配的图片记录 —— 换个关键词</span>`
-                : `<span class="hint">还没有可用的图 —— 先在图片页出几张图</span>`;
+              grid.innerHTML = `<span class="hint">${emptyHint(q)}</span>`;
               return;
             }
             for (const rec of records) {
@@ -477,6 +496,15 @@ const Media = {
                 close();
                 onPick(rec);
               });
+              card.appendChild(adhocFavoriteBadge(rec, {
+                onSettled: (val) => {
+                  if (!favOnly || val) return;
+                  card.remove();
+                  if (!grid.querySelector(".image-card")) {
+                    grid.innerHTML = `<span class="hint">${emptyHint(input.value.trim())}</span>`;
+                  }
+                },
+              }));
               grid.appendChild(card);
             }
           })
@@ -494,6 +522,17 @@ const Media = {
         clearTimeout(timer);
         load(input.value.trim());
       });
+      favSeg.querySelectorAll(".seg").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          const next = !!btn.dataset.fav;
+          if (favOnly === next) return;
+          favOnly = next;
+          favSeg.querySelectorAll(".seg").forEach((b) =>
+            b.classList.toggle("active", (!!b.dataset.fav) === favOnly)
+          );
+          load(input.value.trim());
+        })
+      );
       load("");
     });
   },

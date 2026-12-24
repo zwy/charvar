@@ -524,11 +524,11 @@ async function downloadAdhocRecentWebp(rec) {
 
 /* ---------- 最近生成（分页 + 搜索 / 供应商筛选） ---------- */
 const ADHOC_RECENT_PAGE_SIZE = 24;
-const adhocRecentState = { page: 0, seq: 0, q: "", backend: "" };
+const adhocRecentState = { page: 0, seq: 0, q: "", backend: "", fav: false };
 let adhocRecentSearchTimer = null;
 
 function adhocRecentFiltered() {
-  return !!(adhocRecentState.q || adhocRecentState.backend);
+  return !!(adhocRecentState.q || adhocRecentState.backend || adhocRecentState.fav);
 }
 
 /* 筛选行右侧计数 + 「清除筛选」显隐（只在有筛选时出现） */
@@ -540,13 +540,23 @@ function updateAdhocRecentFilterUI(total) {
   if (countEl) countEl.textContent = filtered && total != null ? `匹配 ${total} 条` : "";
 }
 
+/* ♥ 收藏开关的 active / aria-pressed 同步（单键 segmented） */
+function syncAdhocRecentFav() {
+  const btn = $("#adhoc-recent-fav .seg");
+  if (!btn) return;
+  btn.classList.toggle("active", adhocRecentState.fav);
+  btn.setAttribute("aria-pressed", adhocRecentState.fav ? "true" : "false");
+}
+
 function resetAdhocRecentFilters() {
   clearTimeout(adhocRecentSearchTimer);
   adhocRecentState.q = "";
   adhocRecentState.backend = "";
+  adhocRecentState.fav = false;
   const input = $("#adhoc-recent-q");
   if (input) input.value = "";
   adhocSegToggle("#adhoc-recent-backend", "backend", "");
+  syncAdhocRecentFav();
 }
 
 async function loadAdhocRecent(page = adhocRecentState.page) {
@@ -561,6 +571,7 @@ async function loadAdhocRecent(page = adhocRecentState.page) {
     });
     if (adhocRecentState.q) params.set("q", adhocRecentState.q);
     if (adhocRecentState.backend) params.set("backend", adhocRecentState.backend);
+    if (adhocRecentState.fav) params.set("favorite", "1");
     const { items, total } = await apiPaged(`/adhoc?${params.toString()}`);
     if (seq !== adhocRecentState.seq) return;
     updateAdhocRecentFilterUI(total);
@@ -688,6 +699,14 @@ async function loadAdhocRecent(page = adhocRecentState.page) {
       });
       actions.appendChild(delBtn);
       card.appendChild(actions);
+      if (rec.has_image) {
+        // 收藏徽章挂卡片右上角；♥ 收藏筛选开着时，服务端确认后重载列表（卡会消失/出现）
+        card.appendChild(adhocFavoriteBadge(rec, {
+          onSettled: () => {
+            if (adhocRecentState.fav) loadAdhocRecent(adhocRecentState.page);
+          },
+        }));
+      }
       box.appendChild(card);
     }
     refreshPager(box, "adhoc-recent-pager", {
@@ -730,6 +749,11 @@ $$("#adhoc-recent-backend .seg").forEach((btn) =>
 );
 $("#btn-adhoc-recent-clear").addEventListener("click", () => {
   resetAdhocRecentFilters();
+  loadAdhocRecent(0);
+});
+$("#adhoc-recent-fav .seg").addEventListener("click", () => {
+  adhocRecentState.fav = !adhocRecentState.fav;
+  syncAdhocRecentFav();
   loadAdhocRecent(0);
 });
 
