@@ -5,8 +5,8 @@ description: Generate images/videos/audio with the charvar project's ComfyUI, Op
 
 # charvar 生图
 
-版本：1.24.0  
-更新：2026-12-23
+版本：1.25.0  
+更新：2026-12-24
 
 通过 charvar 项目的 CLI 出图。三条后端：**comfyui**（本机/局域网 ComfyUI）、
 **openrouter**（OpenRouter 在线生图）和 **dreamina**（即梦官方画布 CLI `dreamina-canvas`，消耗即梦积分）。
@@ -231,13 +231,12 @@ SeedVR2 是超分模型，别拿它做缩小或者无增益的重跑。
 
 ## 提示词提取（extract；帖子原文 / 图片 → 结构化卡片）
 
-用 LLM 从帖子原文提取可复用提示词，或（`--image`）从一张没有提示词的图片反推提示词，同出 5 字段卡片 JSON：
+用 LLM 从帖子原文提取可复用提示词，或（`--image`）从没有提示词的图片（1~4 张，同一对象多角度）反推提示词，同出 5 字段卡片 JSON：
 
 ```bash
 ~/.local/bin/charvar extract <帖子原文.txt>       # 或 cat post.txt | ~/.local/bin/charvar extract
-~/.local/bin/charvar extract --image picture.jpg # 图片无提示词 → 反推（需视觉模型，必要时 --model 指定）
-# --signature remove|replace|keep（缺省 remove，仅文本模式）：原文签名/落款怎么处理——
-#   remove 改写成「画面中不要出现任何文字、水印或标志」/ replace 统一换成 JingWei_AI / keep 原样
+~/.local/bin/charvar extract --image picture.jpg # 图片无提示词 → 反推（需视觉模型，必要时 --model；可重复 --image ≤4 张多角度合并）
+# --signature remove|replace|keep（缺省 remove，仅文本模式）：签名/落款处理——remove 改写为「画面中不要出现任何文字、水印或标志」/ replace 换 JingWei_AI / keep 原样
 # --lang en|zh（缺省 en，仅图片模式）：反推的 raw_prompt 语言；keypoints_prompt 恒中文
 ```
 
@@ -452,6 +451,7 @@ LLM 保留身份/服装/配饰/画风事实（人设相关的墨镜/头盔等一
 
 ## 版本记录
 
+1.25.0（2026-12-24）：`charvar extract --image` 支持可重复多张（**≤4 张**）：同一对象的不同角度/局部细节一起反推，合并成一条完整提示词（重复细节只写一次、各图独有细节都写进去，不逐张描述、不写拼图布局、不把张数写进提示词）；超过 4 张 exit 1。细则 docs/提示词提取.md。
 1.24.0（2026-12-23）：新增 `charvar costume convert <提示词> --display ghost|flat_lay|mannequin --image <服装图>`：服装原图 + 该图提示词 → 幽灵/平铺/人台制图提示词（只输出英文单段 t2i 提示词，不落 DB/runs；原图视觉事实优先、提示词补细节、冲突以原图为准；平铺按 `Flat lay clothing product photography...` 规范结构、幽灵按 `Ghost mannequin product photography...` 头锚与无头无身边界句、人台按自建库 ref_prompt 写法；含头锚/边界句/滤镜词/中文软告警）。细则 docs/服饰库.md。
 1.23.0（2026-12-23）：`charvar subject prompt` 槽位提示词按服饰/画风新规则优化：共享规则（画风固定、去滤镜/CCD/低画质词、服装穿好、人设配饰取景内保留、服饰照搬 `<image1>`/赤足不补鞋、character_sheet 按场景补鞋袜）＋每槽位取景范围（headshot 只写腰部以上、portrait 只写锁骨以上不写衣物、behind 只写背面不写表情与正面五官、side 只写侧面可见项、front 完整全身）；新增 `--requirement` 用户补充要求（可重复，最高优先级，槽位不展示的部位自动忽略）。细则 docs/槽位图出图.md。
 1.22.0（2026-12-23）：`charvar subject sheet` 服饰/画风策略加强：人设相关配饰与装备（墨镜/头盔等）一律保留；服装须正常完整穿好（去掉滑落/半脱/抱在手里/撩起等状态，穿戴在身上保留、手持抱着去掉）；画风按优先级锁定并去掉滤镜/CCD/低画质等后期画质词；补全按场景补鞋袜（泳装/内衣/睡衣/赤足场景不补鞋袜，不改变服装类别与暴露度）；优先级统一为用户补充要求 > 角色档案 > 原图 > 原提示词；新增 `--requirement` 用户补充要求（可重复，最高优先级）；建议长度放宽到 450–900 汉字 / 300–550 英文词，偏长软告警阈值 3200；新增滤镜词、filled 缺 basis、要求未落实等软告警。细则 docs/角色设定图提示词.md。

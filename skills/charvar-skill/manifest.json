@@ -1,8 +1,8 @@
 {
   "name": "charvar-skill",
-  "version": "1.24.0",
-  "updated": "2026-12-23",
-  "description": "按提示词实际出图/出视频/出动画的 Claude Code skill：ComfyUI、OpenRouter、即梦三条通路（OpenRouter 支持透明背景 transparent 与输出格式 output_format，做无背景贴纸）+ 视频/图片放大（SeedVR2/FFmpeg）+ OpenRouter 语音（TTS）+ 音乐（Lyria 3）+ 动画 GIF（gpt-image-2.6）+ 主体档案 CLI + 提示词提取（帖子原文 → 结构化卡片 extract；图片无提示词用 --image 反推）+ 帖子结构化分类（classify）+ 角色设定图提示词（subject sheet 四/六视图）。",
+  "version": "1.25.0",
+  "updated": "2026-12-24",
+  "description": "按提示词实际出图/出视频/出动画的 Claude Code skill：ComfyUI、OpenRouter、即梦三条通路（OpenRouter 支持透明背景 transparent 与输出格式 output_format，做无背景贴纸）+ 视频/图片放大（SeedVR2/FFmpeg）+ OpenRouter 语音（TTS）+ 音乐（Lyria 3）+ 动画 GIF（gpt-image-2.6）+ 主体档案 CLI + 提示词提取（帖子原文 → 结构化卡片 extract；图片无提示词用 --image 反推，可重复 ≤4 张多角度合并）+ 帖子结构化分类（classify）+ 角色设定图提示词（subject sheet 四/六视图）。",
   "entrypoint": "SKILL.md",
   "files": {
     "manifest.json": "版本、文件清单与检查结果记录。",
@@ -11,11 +11,16 @@
   },
   "checks": {
     "command": "python3 -m pytest tests/test_skills.py",
-    "last_run": "2026-12-19",
+    "last_run": "2026-12-24",
     "result": "passed",
     "note": "本 skill 无自带脚本；由仓库级 tests/test_skills.py 校验 frontmatter、版本同步与文件清单。"
   },
   "history": [
+    {
+      "version": "1.25.0",
+      "updated": "2026-12-24",
+      "note": "charvar extract --image 支持可重复多张（≤4 张）：同一对象的不同角度/局部细节一起反推，合并成一条完整提示词（重复细节只写一次、各图独有细节都写进去，不逐张描述、不写拼图布局、不把张数写进提示词）；超过 4 张 exit 1。细则 docs/提示词提取.md。"
+    },
     {
       "version": "1.24.0",
       "updated": "2026-12-23",

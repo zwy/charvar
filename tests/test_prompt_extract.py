@@ -247,3 +247,31 @@ def test_extract_image_mode_input_errors(_extract_env, monkeypatch, tmp_path):
     result = runner.invoke(cli.app, ["extract", "--image", str(img), "--lang", "ja"])
     assert result.exit_code == 1 and "只支持" in _stderr(result)
     assert not calls
+
+
+def test_extract_image_mode_multi_images(_extract_env, monkeypatch, tmp_path):
+    from PIL import Image
+
+    imgs = []
+    for i in range(2):
+        img = tmp_path / f"pic{i}.jpg"
+        Image.new("RGB", (32, 32), (10 + i, 20, 30)).save(img)
+        imgs.append(str(img))
+    calls: list = []
+    _fake_chat_json(monkeypatch, card=_result(), store=calls)
+    result = runner.invoke(
+        cli.app, ["extract", "--image", imgs[0], "--image", imgs[1], "--lang", "zh"]
+    )
+    assert result.exit_code == 0, result.output
+    content = calls[0][0]["content"]
+    assert content[0]["type"] == "text" and "2 张" in content[0]["text"]
+    assert "不同角度" in content[0]["text"]
+    assert [c["type"] for c in content[1:]] == ["image_url", "image_url"]
+
+    # 超过上限（4 张）报错
+    extra = imgs * 3
+    args = ["extract"]
+    for e in extra[:5]:
+        args += ["--image", e]
+    result = runner.invoke(cli.app, args)
+    assert result.exit_code == 1 and "最多" in _stderr(result)

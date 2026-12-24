@@ -1,7 +1,7 @@
 """从一段帖子原文（X 等）里提取可复用的生成提示词，出结构化卡片。
 
 入口： ``charvar extract <文本文件>``（缺省读 stdin）；图无提示词时
-``charvar extract --image <图片>`` 走图片反推通路。
+``charvar extract --image <图片>``（可重复 ≤4 张，同一对象多角度一起反推）走图片反推通路。
 不落 DB、不落 run —— 产物 JSON 直接 stdout，落盘归档由调用方自己重定向。
 
 文本输入常带正文闲聊 / hashtag / 发布说明 / 生成参数说明，LLM 负责把提示词
@@ -48,6 +48,8 @@ IMAGE_LANGUAGES = ("en", "zh")
 # 长边 1024 / JPEG q85，走 reference_images 统一缩放 + 透明白底合成）。
 LLM_IMAGE_MAX_SIDE = 1024
 LLM_IMAGE_QUALITY = 85
+# 图片反推最多几张原图（与 subject sheet / costume convert 的 --image 上限一致）
+MAX_IMAGES = 4
 
 _SCHEMA = {
     "type": "object",
@@ -147,15 +149,30 @@ def _image_language_rule(lang: str) -> str:
     )
 
 
-def _image_brief(lang: str = "en") -> str:
-    return (
+def _image_brief(lang: str = "en", image_count: int = 1) -> str:
+    intro = (
         "你是一位图像提示词反推员。用户只给了一张没有原始提示词的图片，"
         "请根据画面内容反推一份可直接复用的文生图提示词，并整理成结构化卡片。\n"
-        "只描述你在画面里确实看得到的内容（主体、外观、服装、动作、场景、构图、"
+        if image_count <= 1 else
+        f"你是一位图像提示词反推员。用户给了 {image_count} 张没有原始提示词的图片"
+        "（同一对象的不同角度/局部细节），"
+        "请综合所有图片反推一份可直接复用的文生图提示词，并整理成结构化卡片。\n"
+    )
+    extra = (
+        "多张图是同一张图的不同角度/局部细节（如正面、背面、侧面、特写）："
+        "把所有图里看得到的细节合并成一条完整描述（同一个细节在几张图里都出现就只写一次，"
+        "各图独有的细节都要写进去），不要按「第一张图/第二张图」逐张描述，"
+        "不要描述拼图布局，也不要把多张图的数量写进提示词；\n"
+        if image_count > 1 else ""
+    )
+    return (
+        intro
+        + "只描述你在画面里确实看得到的内容（主体、外观、服装、动作、场景、构图、"
         "机位视角、光影、色彩、质感、画风）；画面被裁掉或看不清的部位不要硬编。\n"
         '输出 JSON：{"title": "…", "tags": ["…"], "kind": "image", '
         '"raw_prompt": "…", "keypoints_prompt": "…"}\n'
         "要求：\n"
+        f"{extra}"
         "1. title：中文标题，最多 20 字，概括这张图画的是什么（内容为主，"
         "点出主体与场景即可）；不带引号书名号、不带 # 话题；\n"
         "2. tags：标签 1–10 个，每个 2–8 字，裸词不带 # 号，仿 civitai 提示词标签"
@@ -260,27 +277,29 @@ def image_data_url(path: Path) -> str:
 
 def extract_card_from_image(
     *,
-    image_data_url: str,
+    image_data_url: str | None = None,
+    image_data_urls: list[str] | None = None,
     lang: str = "en",
     model: str | None = None,
     config: dict | None = None,
 ) -> dict:
-    """看一张没有提示词的图片，反推同结构的提示词卡片（kind 恒为 image）。
+    """看没有提示词的图片（1~4 张，同一对象多角度），反推同结构的提示词卡片（kind 恒为 image）。
 
+    image_data_url（单张，兼容旧调用）/ image_data_urls（多张，≤ MAX_IMAGES）二选一；
     raw_prompt = 新写的完整提示词（语言 en/zh，由 lang 决定）；
     keypoints_prompt 恒为全中文结构化分段。LLM 失败抛 LLMError，输出非法抛 ValueError。
     """
     if lang not in IMAGE_LANGUAGES:
         raise ValueError(f"未知语言 {lang}（只支持 {'/'.join(IMAGE_LANGUAGES)}）")
-    messages = [
-        {
-            "role": "user",
-            "content": [
-                {"type": "text", "text": _image_brief(lang)},
-                {"type": "image_url", "image_url": {"url": image_data_url}},
-            ],
-        }
-    ]
+    urls = list(image_data_urls) if image_data_urls is not None else (
+        [image_data_url] if image_data_url else [])
+    if not urls:
+        raise ValueError("没有可反推的图片")
+    if len(urls) > MAX_IMAGES:
+        raise ValueError(f"图片最多 {MAX_IMAGES} 张（收到 {len(urls)} 张）")
+    content: list[dict] = [{"type": "text", "text": _image_brief(lang, len(urls))}]
+    content += [{"type": "image_url", "image_url": {"url": u}} for u in urls]
+    messages = [{"role": "user", "content": content}]
     data = llm.chat_json(
         messages, config=config, model=model or None, schema=_SCHEMA, schema_name="prompt_card"
     )

@@ -1081,9 +1081,9 @@ def extract_cmd(
         "remove", "--signature",
         help="文本模式的签名/落款处理：remove=删掉所有签名要求（缺省）/ replace=统一换成 JingWei_AI / keep=原样",
     ),
-    image: Optional[Path] = typer.Option(
+    image: Optional[list[Path]] = typer.Option(
         None, "--image",
-        help="图片路径（图无提示词时反推提示词；与帖子原文二选一）：需视觉模型，当前模型不支持视觉时用 --model 指定",
+        help="图片路径（图无提示词时反推提示词；可重复 ≤4 张，同一对象多角度/细节一起反推；与帖子原文二选一）：需视觉模型，当前模型不支持视觉时用 --model 指定",
     ),
     lang: str = typer.Option(
         "en", "--lang",
@@ -1093,27 +1093,31 @@ def extract_cmd(
         None, "--model", help="LLM 模型覆盖（--image 需要视觉模型时指定）",
     ),
 ) -> None:
-    """从帖子原文提取生成提示词，或从一张无提示词的图片反推提示词；出结构化卡片 JSON（title/tags/kind/raw_prompt/keypoints_prompt）。"""
+    """从帖子原文提取生成提示词，或从无提示词的图片（1~4 张）反推提示词；出结构化卡片 JSON（title/tags/kind/raw_prompt/keypoints_prompt）。"""
     from charvar import llm as llm_service
     from charvar import prompt_extract
     from charvar import settings_service
 
-    if image is not None:
+    if image:
         if text_file not in (None, "-"):
             _die("--image 与帖子原文二选一：给图片时不要再传原文文件")
         if lang not in prompt_extract.IMAGE_LANGUAGES:
             _die(f"--lang 只支持 {'/'.join(prompt_extract.IMAGE_LANGUAGES)}")
-        if not image.is_file():
-            _die(f"图片不存在：{image}")
-        try:
-            data_url = prompt_extract.image_data_url(image)
-        except Exception as exc:  # noqa: BLE001 - 图片损坏要友好报错
-            _die(f"图片无法读取（{image}）：{exc}")
+        if len(image) > prompt_extract.MAX_IMAGES:
+            _die(f"--image 最多 {prompt_extract.MAX_IMAGES} 张")
+        data_urls: list[str] = []
+        for item in image:
+            if not item.is_file():
+                _die(f"图片不存在：{item}")
+            try:
+                data_urls.append(prompt_extract.image_data_url(item))
+            except Exception as exc:  # noqa: BLE001 - 图片损坏要友好报错
+                _die(f"图片无法读取（{item}）：{exc}")
         with storage.connect() as conn:
             config = settings_service.llm_overrides(conn)
         try:
             card = prompt_extract.extract_card_from_image(
-                image_data_url=data_url, lang=lang, model=model, config=config
+                image_data_urls=data_urls, lang=lang, model=model, config=config
             )
         except llm_service.LLMError as exc:
             _die(f"LLM 调用失败：{exc}（--image 需要视觉模型：可用 --model 指定支持视觉的模型）")

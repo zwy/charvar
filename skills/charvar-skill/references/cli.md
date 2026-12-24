@@ -356,12 +356,13 @@ cat prompt.txt | ~/.local/bin/charvar costume convert - --display ghost --image 
 ## charvar extract〈帖子原文 / 图片 → 提示词卡片〉
 
 用 LLM 从一段帖子原文（X 等社交帖，混着闲聊 / hashtag / 发布说明）里提取可复用的
-生成提示词，**或（`--image`）从一张没有提示词的图片反推提示词**，出同一套结构化卡片 JSON。
+生成提示词，**或（`--image`）从没有提示词的图片（1~4 张，同一对象多角度）反推提示词**，出同一套结构化卡片 JSON。
 **不落 DB、不落 runs 表** —— stdout 打印，归档由调用方自己重定向。
 
 ```bash
 ~/.local/bin/charvar extract post.txt                       # 帖子原文 → 卡片
 ~/.local/bin/charvar extract --image picture.jpg            # 图片无提示词 → 反推卡片
+~/.local/bin/charvar extract --image front.jpg --image back.jpg  # 多张(≤4)同一对象多角度/细节 → 合并成一条提示词
 ~/.local/bin/charvar extract --image picture.jpg --lang zh  # raw_prompt 写中文（缺省英文）
 ~/.local/bin/charvar extract --image picture.jpg --model <视觉模型>  # 当前 LLM 不支持视觉时指定
 ```
@@ -369,7 +370,7 @@ cat prompt.txt | ~/.local/bin/charvar costume convert - --display ghost --image 
 | 参数 | 类型 | 说明 |
 |---|---|---|
 | `<text_file>` | path | 帖子原文纯文本文件（.txt/.md/任意文本）；缺省或 `-` 读 stdin；**与 `--image` 二选一** |
-| `--image` | path | 图片反推模式：给一张没有原始提示词的图片 → 反推同结构卡片（需**视觉模型**，当前模型不支持视觉时用 `--model` 换）。图片统一走 `reference_images` 预处理（长边 1024 / JPEG q85）以 data URL 送 LLM |
+| `--image` | path（可重复） | 图片反推模式：给没有原始提示词的图片 → 反推同结构卡片（需**视觉模型**，当前模型不支持视觉时用 `--model` 换）。可重复传 **≤4 张**，约定为同一对象的不同角度/局部细节：把所有图可见的细节合并成一条完整描述（重复细节只写一次、各图独有细节都写进去），不逐张描述、不写拼图布局、不把张数写进提示词。图片统一走 `reference_images` 预处理（长边 1024 / JPEG q85）以 data URL 送 LLM |
 | `--lang` | enum(`en` 缺省 / `zh`) | 仅图片模式：`raw_prompt` 语言（`en` 英文提示词 / `zh` 中文自然句）；`keypoints_prompt` 恒为中文 |
 | `--model` | str | LLM 模型覆盖（`--image` 需要视觉模型时指定） |
 | `--signature` | enum(`remove` 缺省 / `replace` / `keep`) | 仅文本模式：原文提示词里的签名/落款/水印标注处理，raw_prompt 与 keypoints_prompt 同受控：`remove` = 删掉整段签名要求并原地改写成「画面中不要出现任何文字、水印或标志」（作者名一并删）；`replace` = 签名文本统一换成 `JingWei_AI`（保留位置描述与该段其余措辞）；`keep` = 原样保留（本通路 raw_prompt「一字不改」的逐字规则只在此模式下完整成立——replace/remove 是唯一允许偏差）。原文没有签名标注时保持原样，不主动加签名。图片模式不适用（反推时本身就不复刻签名水印） |
@@ -385,7 +386,7 @@ cat prompt.txt | ~/.local/bin/charvar costume convert - --display ghost --image 
 | `keypoints_prompt` | 全中文结构化分段，每行「标签：内容」，标签顺序固定 —— 图片：主题→主体→服装→动作→场景→光影→构图→质感→风格；视频把「构图」换「镜头」；不适用的段整行省略 |
 
 - 文本模式原文里没有提示词（raw_prompt 为空 / keypoints 为空 / 标题为空）→ 报错退出（exit 1）。
-- 图片模式：反推结果不合格（空字段）、图片不存在 / 无法读取、同时给了原文文件和 `--image`、`--lang` 非法 → exit 1。
+- 图片模式：反推结果不合格（空字段）、图片不存在 / 无法读取、同时给了原文文件和 `--image`、`--lang` 非法、`--image` 超过 4 张 → exit 1。
 - 输出卡片可直接喂给下游（如 `charvar subject sheet card.json`）。
 - LLM 默认链与其余环节同：设置页 > env（`LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL`）。
 - 细则见仓库 `docs/提示词提取.md`。
