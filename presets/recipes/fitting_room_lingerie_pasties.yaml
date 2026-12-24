@@ -1,0 +1,62 @@
+name: fitting_room_lingerie_pasties
+type: recipe
+version: 1
+title: 试衣间定版验证·乳贴款（Muse 调图案例原定版：蕾丝丁字裤 + 小肉色乳贴，ComfyUI 通路）
+doc: fitting_room_lingerie_pasties.md
+subject: karina_b
+seed: 0
+refs:
+- label: front
+  from: subject
+  slot: front
+steps:
+- kind: adhoc_image
+  label: 试衣间·定版
+  manual: false
+  backend: comfyui
+  aspect: "9:16"
+  resolution: 2k
+  seed: 20261224
+  reference_labels: [front]
+  prompt: |
+    Keep the exact same woman in <image1>: same face, same near-black long straight dark brown hair with wispy see-through bangs, same pale warm skin, same tall slender hourglass figure. New outfit and new scene, same person.
+
+    Locked outfit, only two pieces: a pair of black lace thong panties (matte black lace texture, low waist, triangle front panel, high-cut leg openings) and a pair of small round skin-tone adhesive pasties on her chest; no bra, no mesh bodysuit, no other layer underneath or on top; barefoot; no accessories, no hat, no jewelry, no bag.
+
+    Scene: a small clothing-store fitting room with a floor-to-ceiling mirror on the wall, soft diffused light from above, warm neutral tones, pale walls, a curtain edge and a small bench visible. Vertical full-body mirror selfie: she stands in front of the mirror, whole body from head to feet fully in frame, one hand holds a phone at chest height slightly off to one side so her face is not blocked, relaxed natural standing pose, calm neutral expression, looking into the mirror.
+
+    Only one person in frame, no text, no watermark.
+
+- kind: adhoc_image
+  label: 卧室床边
+  manual: false
+  backend: comfyui
+  aspect: "9:16"
+  resolution: 2k
+  seed: 20261225
+  reference_labels: [front]
+  prompt: |
+    Keep the exact same woman in <image1>: same face, same near-black long straight dark brown hair with wispy see-through bangs, same pale warm skin, same tall slender hourglass figure. New outfit and new scene, same person.
+
+    Locked outfit, only two pieces: a pair of black lace thong panties (matte black lace texture, low waist, triangle front panel, high-cut leg openings) and a pair of small round skin-tone adhesive pasties on her chest; no bra, no mesh bodysuit, no other layer underneath or on top; barefoot; no accessories, no hat, no jewelry, no bag.
+
+    Scene: a quiet bedroom interior, a neatly made bed with white sheets and a soft pillow, warm bedside lamp light, calm evening mood. Vertical full-body photo: she stands next to the bed, whole body from head to feet fully in frame, relaxed natural standing pose, calm neutral expression, looking at the camera.
+
+    Only one person in frame, no text, no watermark.
+
+- kind: adhoc_image
+  label: 窗边
+  manual: false
+  backend: comfyui
+  aspect: "9:16"
+  resolution: 2k
+  seed: 20261226
+  reference_labels: [front]
+  prompt: |
+    Keep the exact same woman in <image1>: same face, same near-black long straight dark brown hair with wispy see-through bangs, same pale warm skin, same tall slender hourglass figure. New outfit and new scene, same person.
+
+    Locked outfit, only two pieces: a pair of black lace thong panties (matte black lace texture, low waist, triangle front panel, high-cut leg openings) and a pair of small round skin-tone adhesive pasties on her chest; no bra, no mesh bodysuit, no other layer underneath or on top; barefoot; no accessories, no hat, no jewelry, no bag.
+
+    Scene: beside a large window in bright daylight, sheer white curtain drifting slightly, soft natural window light on her skin, clean simple room. Vertical full-body photo: she stands by the window, whole body from head to feet fully in frame, relaxed natural standing pose, calm neutral expression, looking at the camera.
+
+    Only one person in frame, no text, no watermark.
