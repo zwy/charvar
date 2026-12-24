@@ -341,14 +341,19 @@ def openrouter_mode_config(conn: sqlite3.Connection) -> dict[str, dict[str, str]
     ors = settings.openrouter
     modes: dict[str, dict[str, str]] = {}
     for mode, model_attr in (("t2i", "t2i_model"), ("i2i", "i2i_model")):
+        model = openrouter_image.resolve_model(
+            getattr(ors, model_attr).strip(), mode=mode
+        )
         modes[mode] = {
-            "model": openrouter_image.resolve_model(
-                getattr(ors, model_attr).strip(), mode=mode
-            ),
+            "model": model,
+            # DB > env > 模型默认（muse-image-2 → 4K，设置页不再让人选档位）
             "resolution": getattr(ors, f"{mode}_resolution").strip()
-            or openrouter_image.env_mode_value(mode, "resolution"),
+            or openrouter_image.env_mode_value(mode, "resolution")
+            or openrouter_image.model_default_resolution(model),
             "quality": getattr(ors, f"{mode}_quality").strip()
             or openrouter_image.env_mode_value(mode, "quality"),
+            # 模型按清单默认 png（声明了 output_format 且含 png 才给，否则空）
+            "output_format": openrouter_image.model_default_output_format(model),
         }
     return modes
 

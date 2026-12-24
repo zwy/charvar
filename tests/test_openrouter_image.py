@@ -93,8 +93,8 @@ def test_aspect_ratio_used_when_manifest_has_no_size():
     assert body["resolution"] == "1K"  # 档位归一进枚举，随 aspect_ratio 一起发
 
 
-def test_size_falls_back_when_aspect_not_in_enum():
-    """声明了参数、没列 size，但调用方的 aspect 不在枚举里 → 仍发 size（靠降级兜底）。"""
+def test_no_framing_param_when_aspect_not_in_enum_and_size_undeclared():
+    """模型没声明 size、请求的 aspect 又不在枚举里 → 画幅参数一个不发（不传不支持的参数）。"""
     caps = openrouter_image.ModelCapabilities(
         model_id="m/x",
         declared=frozenset({"resolution", "aspect_ratio"}),
@@ -103,8 +103,9 @@ def test_size_falls_back_when_aspect_not_in_enum():
     body = openrouter_image.build_generate_body(
         prompt="p", model="m/x", width=1000, height=1000, aspect_ratio="21:9", capabilities=caps
     )
-    assert body["size"] == "1000x1000"
+    assert "size" not in body
     assert "aspect_ratio" not in body
+    assert "resolution" not in body
 
 
 def test_size_swapped_after_probe_rejection():
@@ -129,8 +130,11 @@ def test_rejected_parameter_matches_not_pixel_dimensions():
     assert openrouter_image._rejected_parameter(message) == "size"
 
 
-def test_body_resolution_dropped_on_size_path(tmp_path):
-    """MiniMax 系声明 size 却拒收 size×resolution 组合：探测记案后走 size 不再发 resolution。"""
+def test_body_resolution_combo_dropped_after_probe(tmp_path):
+    """声明了 resolution 枚举 + aspect/seed 的模型：走 aspect_ratio + resolution，不发 size。
+
+    探测记过 resolution 被拒（MiniMax 的 size×resolution 类组合）后不再发 resolution。
+    """
     ref = tmp_path / "a.png"
     ref.write_bytes(_png_bytes())
     base = dict(
@@ -144,18 +148,59 @@ def test_body_resolution_dropped_on_size_path(tmp_path):
         resolutions=("1K", "2K", "4K"),
     )
     body = openrouter_image.build_generate_body(capabilities=declared, **base)
-    assert body["size"] == "704x1024"
-    assert body["resolution"] == "1K"  # 还没实测拒过：照发，错了由降级兜底
+    assert body["aspect_ratio"] == "3:4"
+    assert body["resolution"] == "1K"  # 档位按 provider 枚举发
+    assert "size" not in body  # resolution 档位在，就不叠加像素 size
     probed = openrouter_image.ModelCapabilities(
         model_id="minimax/minimax-h3-image",
         declared=declared.declared, rejected=frozenset({"resolution"}),
         aspect_ratios=declared.aspect_ratios, resolutions=declared.resolutions,
     )
-    body2 = openrouter_image.build_generate_body(
-        capabilities=probed, **base,
-    )
-    assert body2["size"] == "704x1024"
+    body2 = openrouter_image.build_generate_body(capabilities=probed, **base)
     assert "resolution" not in body2  # 探测记过案：同模型不再浪费 400
+    assert body2["size"] == "704x1024"  # 模型声明了 size → 退回像素精确画幅
+
+
+def test_body_resolution_enum_prefers_resolution_over_size():
+    """muse-image-2：声明 size + resolution 枚举 → 只发 aspect_ratio + resolution，不发 size。
+
+    provider 按自己的档位定义算像素（3.5K/4K 受 4,608,000px 面积上限制约）；
+    charvar 本地长边表算的 3584×2048 / 4096×2304 超限会被 400。
+    """
+    caps = openrouter_image.ModelCapabilities(
+        model_id="meta/muse-image-2",
+        declared=frozenset({"resolution", "aspect_ratio", "size", "output_format", "n", "input_references"}),
+        aspect_ratios=("16:9", "3:4"),
+        resolutions=("512", "768", "1K", "1.5K", "2K", "2.5K", "3.5K", "4K"),
+    )
+    for res in ("2.5K", "3.5K", "4K"):
+        body = openrouter_image.build_generate_body(
+            prompt="p", model="meta/muse-image-2", width=4096, height=2304,
+            aspect_ratio="16:9", resolution=res, capabilities=caps,
+        )
+        assert body == {
+            "model": "meta/muse-image-2",
+            "prompt": "p",
+            "aspect_ratio": "16:9",
+            "resolution": res,
+        }
+
+
+def test_references_dropped_when_model_does_not_declare_them(tmp_path):
+    """清单声明了参数却没列 input_references（recraft-v2 这类纯文生）→ 不发参考图。"""
+    ref = tmp_path / "a.png"
+    ref.write_bytes(_png_bytes())
+    caps = openrouter_image.ModelCapabilities(
+        model_id="recraft/recraft-v2",
+        declared=frozenset({"aspect_ratio", "n"}),
+        aspect_ratios=("1:1", "16:9"),
+    )
+    body = openrouter_image.build_generate_body(
+        prompt="p", model="recraft/recraft-v2", width=1024, height=1024,
+        aspect_ratio="16:9", reference_paths=[ref], capabilities=caps,
+    )
+    assert "input_references" not in body
+    assert body["aspect_ratio"] == "16:9"
 
 
 def test_rejected_parameter_matches_combination_conflict():
@@ -339,7 +384,7 @@ def test_resolve_model_precedence(monkeypatch):
     assert openrouter_image.resolve_model() == "env/model"
     assert openrouter_image.resolve_model("explicit/model") == "explicit/model"
     monkeypatch.delenv("OP_IMAGE_MODEL", raising=False)
-    assert openrouter_image.resolve_model() == "meta/muse-image"
+    assert openrouter_image.resolve_model() == "meta/muse-image-2"
 
 
 def test_resolve_model_per_mode_env(monkeypatch):
@@ -362,11 +407,96 @@ def test_env_mode_value(monkeypatch):
     assert openrouter_image.env_mode_value("t2i", "quality") == ""
 
 
-def test_default_model_is_muse_image(monkeypatch):
-    """默认模型是 meta/muse-image（$0.01/张，比 hy-image 便宜 2.4 倍）。"""
+def test_default_model_is_muse_image_2(monkeypatch):
+    """默认模型是 meta/muse-image-2（各分辨率档同价 $0.01 → 默认 4K + png）。"""
     for name in ("OP_IMAGE_MODEL", "OP_IMAGE_T2I_MODEL", "OP_IMAGE_I2I_MODEL"):
         monkeypatch.delenv(name, raising=False)
-    assert openrouter_image._DEFAULT_MODEL == "meta/muse-image"
+    assert openrouter_image._DEFAULT_MODEL == "meta/muse-image-2"
+
+
+def test_model_defaults_muse_image_2():
+    """muse-image-2 缺省补 resolution=4K + output_format=png；显式给了的不动。"""
+    caps = openrouter_image.ModelCapabilities(
+        model_id="meta/muse-image-2",
+        declared=frozenset({"resolution", "aspect_ratio", "size", "output_format"}),
+        resolutions=("1K", "2K", "2.5K", "3.5K", "4K"),
+        output_formats=("png", "jpeg", "webp"),
+    )
+    assert openrouter_image.model_default_resolution("meta/muse-image-2") == "4K"
+    assert openrouter_image.model_default_output_format("meta/muse-image-2", caps) == "png"
+    assert openrouter_image.apply_model_defaults(
+        "meta/muse-image-2", caps=caps
+    ) == ("4K", "png")
+    assert openrouter_image.apply_model_defaults(
+        "meta/muse-image-2", resolution="2K", output_format="jpeg", caps=caps
+    ) == ("2K", "jpeg")
+
+
+def test_model_default_output_format_skips_when_undeclared_or_no_png():
+    """清单没声明 output_format / 枚举不含 png → 不给默认（没有就不传）。"""
+    undeclared = openrouter_image.ModelCapabilities(
+        model_id="google/gemini-x", declared=frozenset({"aspect_ratio", "resolution"})
+    )
+    assert openrouter_image.model_default_output_format("google/gemini-x", undeclared) == ""
+    no_png = openrouter_image.ModelCapabilities(
+        model_id="m/no-png", declared=frozenset({"output_format"}), output_formats=("jpeg", "webp")
+    )
+    assert openrouter_image.model_default_output_format("m/no-png", no_png) == ""
+    unknown = openrouter_image.ModelCapabilities(model_id="unknown/model")
+    assert openrouter_image.model_default_output_format("unknown/model", unknown) == ""
+
+
+def test_generate_image_applies_muse_image_2_defaults(tmp_path, monkeypatch):
+    """generate_image 未传 resolution/output_format → 自动带 4K + png（muse-image-2）。"""
+    monkeypatch.setenv("CHARVAR_DATA_DIR", str(tmp_path))
+    cache = tmp_path / "openrouter" / "api-response.json"
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(
+        json.dumps(
+            {
+                "data": [
+                    {
+                        "id": "meta/muse-image-2",
+                        "name": "Muse Image 2",
+                        "architecture": {"input_modalities": ["text", "image"]},
+                        "supported_parameters": {
+                            "resolution": {"type": "enum", "values": ["1K", "2K", "2.5K", "3.5K", "4K"]},
+                            "aspect_ratio": {"type": "enum", "values": ["16:9", "3:4"]},
+                            "output_format": {"type": "enum", "values": ["png", "jpeg", "webp"]},
+                            "size": {"type": "boolean"},
+                        },
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    png = _png_bytes()
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["body"] = json.loads(request.content.decode())
+        return httpx.Response(
+            200,
+            json={
+                "created": 1748372400,
+                "data": [{"b64_json": base64.b64encode(png).decode(), "media_type": "image/png"}],
+                "usage": {"cost": 0.01},
+            },
+        )
+
+    _fake_generate(monkeypatch, handler)
+    monkeypatch.setenv("OP_IMAGE_API_KEY", "sk-test")
+    openrouter_image.generate_image(
+        prompt="a panda", width=4096, height=2304, model="meta/muse-image-2", aspect_ratio="16:9"
+    )
+    assert seen["body"] == {
+        "model": "meta/muse-image-2",
+        "prompt": "a panda",
+        "aspect_ratio": "16:9",
+        "resolution": "4K",
+        "output_format": "png",
+    }
 
 
 # ---------- generate_image（打桩 HTTP） ----------
@@ -477,7 +607,7 @@ def test_openrouter_push_saves_images_and_records(client, monkeypatch, tmp_path)
     data = resp.json()
     assert data["succeeded"] == 2
     assert data["failed"] == 0
-    assert data["model"] == "meta/muse-image"
+    assert data["model"] == "meta/muse-image-2"
 
     generated = tmp_path / "generated" / run_id / "original"
     assert (generated / "000000.png").exists()
@@ -617,8 +747,8 @@ def test_settings_expose_openrouter_masked(client, monkeypatch):
     assert data["openrouter"]["api_key"] == ""
     assert data["openrouter"]["base_url"] == ""
     assert data["openrouter_configured"] is True
-    assert data["openrouter_default_t2i_model"] == "meta/muse-image"
-    assert data["openrouter_default_i2i_model"] == "meta/muse-image"
+    assert data["openrouter_default_t2i_model"] == "meta/muse-image-2"
+    assert data["openrouter_default_i2i_model"] == "meta/muse-image-2"
 
 
 def test_settings_save_openrouter_model(client):
@@ -967,6 +1097,12 @@ def test_rejected_parameter_parsing():
         == "quality"
     )
     assert openrouter_image._rejected_parameter("Image size '1024x448' is not supported") == "size"
+    assert (
+        openrouter_image._rejected_parameter(
+            'Meta does not support size "3584x2048": the image must have 262,144 to 4,608,000 pixels, and this size has 7,340,032.'
+        )
+        == "size"
+    )
     assert (
         openrouter_image._rejected_parameter("transparent background is not supported for gif")
         == "background"

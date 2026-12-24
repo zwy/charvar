@@ -144,11 +144,30 @@ def test_openrouter_mode_config_merges_env(client, tmp_path, monkeypatch):
         json={"openrouter": {"t2i_model": "db/t2i", "t2i_resolution": "2K", "t2i_quality": "high"}},
     )
     modes = settings_service.openrouter_mode_config(storage.connect(db))
-    assert modes["t2i"] == {"model": "db/t2i", "resolution": "2K", "quality": "high"}
-    # i2i：模型没配 → env 链（i2i env 缺 → 旧 OP_IMAGE_MODEL 缺 → 默认）；分辨率取 env
-    assert modes["i2i"]["model"] == "meta/muse-image"
+    assert modes["t2i"] == {
+        "model": "db/t2i", "resolution": "2K", "quality": "high", "output_format": ""
+    }
+    # i2i：模型没配 → env 链（i2i env 缺 → 旧 OP_IMAGE_MODEL 缺 → 默认 muse-image-2）；分辨率取 env
+    assert modes["i2i"]["model"] == "meta/muse-image-2"
     assert modes["i2i"]["resolution"] == "4K"
     assert modes["i2i"]["quality"] == ""
+
+
+def test_openrouter_mode_config_model_default_resolution(client, tmp_path, monkeypatch):
+    """没配分辨率/env → 模型默认（muse-image-2 → 4K）。"""
+    from charvar import settings_service
+
+    for key in (
+        "OP_IMAGE_MODEL", "OP_IMAGE_T2I_MODEL", "OP_IMAGE_I2I_MODEL",
+        "OP_IMAGE_T2I_RESOLUTION", "OP_IMAGE_I2I_RESOLUTION",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    db = pathlib.Path(tmp_path) / "test.db"
+    modes = settings_service.openrouter_mode_config(storage.connect(db))
+    assert modes["i2i"]["model"] == "meta/muse-image-2"
+    assert modes["i2i"]["resolution"] == "4K"
+    assert modes["t2i"]["model"] == "meta/muse-image-2"
+    assert modes["t2i"]["resolution"] == "4K"
 
 
 # ---------- 即梦（Dreamina）设置 ----------

@@ -43,7 +43,7 @@ logger = logging.getLogger(__name__)
 
 _BASE_URL = "https://openrouter.ai/api/v1"
 
-_DEFAULT_MODEL = "meta/muse-image"
+_DEFAULT_MODEL = "meta/muse-image-2"
 _DEFAULT_TIMEOUT_S = 300.0
 _LIST_MODELS_TIMEOUT_S = 60.0
 
@@ -190,6 +190,46 @@ def env_mode_value(mode: str, param: str) -> str:
     值是否能发以所选模型的 supported_parameters 枚举为准。
     """
     return _env(f"{_MODE_ENV_PREFIX.get(mode, 'OP_IMAGE_T2I')}_{param.upper()}")
+
+
+# 模型级默认请求参数（设置页不再让人选档位，靠默认就行）：
+# - muse-image-2 各分辨率档同价 $0.01 → 默认最高档 4K；
+# - 输出格式默认 png，只对清单声明了 output_format 且枚举含 png 的模型带（没有就不传）。
+_MODEL_DEFAULT_RESOLUTION = {"meta/muse-image-2": "4K"}
+_DEFAULT_OUTPUT_FORMAT = "png"
+
+
+def model_default_resolution(model: str) -> str:
+    """模型级默认分辨率档；没有专门默认的模型返空串。"""
+    return _MODEL_DEFAULT_RESOLUTION.get(str(model or "").strip(), "")
+
+
+def model_default_output_format(model: str, caps: ModelCapabilities | None = None) -> str:
+    """模型级默认输出格式：清单声明了 output_format 且枚举含 png 才给，否则空（不传）。"""
+    caps = caps or model_capabilities(model)
+    if "output_format" in caps.rejected:
+        return ""
+    if "output_format" not in caps.declared and "output_format" not in caps.allowed:
+        return ""
+    if caps.output_formats and _DEFAULT_OUTPUT_FORMAT not in [
+        v.lower() for v in caps.output_formats
+    ]:
+        return ""
+    return _DEFAULT_OUTPUT_FORMAT
+
+
+def apply_model_defaults(
+    model: str,
+    *,
+    resolution: str | None = None,
+    output_format: str | None = None,
+    caps: ModelCapabilities | None = None,
+) -> tuple[str, str]:
+    """把请求里缺省的分辨率 / 输出格式补成模型默认值（显式给了就不动）。"""
+    caps = caps or model_capabilities(model)
+    res = (resolution or "").strip() or model_default_resolution(model)
+    fmt = (output_format or "").strip() or model_default_output_format(model, caps)
+    return res, fmt
 
 
 def resolve_timeout(timeout_s: float | None = None) -> float:
@@ -484,6 +524,20 @@ class ModelCapabilities:
         return True
 
 
+def _param_supported(caps: ModelCapabilities, name: str) -> bool:
+    """该模型能否收某个请求参数（「不支持就不要传」的统一判据）。
+
+    - 探测缓存记过 provider 拒收（rejected）→ 一律不发；
+    - 清单声明了参数（declared 非空）→ 只发清单里的（allowed = 声明 ∪ 探测确认）；
+    - 清单完全没声明（未知模型）→ 放行，错了由 ``_post_generate`` 降级兜底。
+    """
+    if name in caps.rejected:
+        return False
+    if not caps.declared:
+        return True
+    return name in caps.declared or name in caps.allowed
+
+
 def _enum_values(params: dict[str, Any], name: str) -> tuple[str, ...]:
     spec = params.get(name)
     if not isinstance(spec, dict):
@@ -576,6 +630,12 @@ def _rejected_parameter(message: str) -> str | None:
         return "resolution"
     # "Image size '1024x448' is not supported" / "quality: not supported"
     match = re.search(r"\bsize\b[^.]*is not supported", low)
+    if match:
+        return "size"
+    # "Meta does not support size \"3584x2048\": the image must have 262,144 to
+    # 4,608,000 pixels" —— 像素画幅超 provider 面积上限；摘 size，改发
+    # aspect_ratio + resolution 让 provider 自己按档位裁到上限内。
+    match = re.search(r"does not support size\b", low)
     if match:
         return "size"
     # "transparent background is not supported for gif" / "output_format ... not supported"
@@ -705,20 +765,19 @@ def build_generate_body(
 ) -> dict[str, Any]:
     """组装 ``POST /api/v1/images`` 的请求体。
 
-    画幅默认走 ``size`` 显式像素（``"{width}x{height}"``）——``size`` 是
-    OpenRouter 层的通用参数，实测多被吃（tencent / qwen 按像素精确输出）。
-    但清单里**声明了参数却没列 ``size``** 的模型（如 flux-3）只收
-    「分辨率档 + ``aspect_ratio``」，发 ``size`` 直接 400 —— 这种模型改发
-    ``aspect_ratio``（值须在模型枚举内）。清单完全没声明（如 muse）当未知
-    处理，仍发 ``size``；探测缓存里记过 ``size`` 被拒的也换道。没有可用的
-    ``aspect_ratio`` 表达时仍保底发 ``size``，由 :func:`generate_image` 的
-    自动降级重试兜底。
+    原则：**只发模型清单声明支持的参数，不支持的不传**（判据见
+    :func:`_param_supported`；清单完全没声明 = 未知，放行，错了由
+    :func:`generate_image` 的自动降级重试兜底）。
 
-    ``resolution`` / ``quality`` / ``seed`` 只在模型清单里**声明**支持时才发：
-    清单是标准（用户明确要求以 api-response.json 为准），muse-image 虽
-    接受 ``resolution`` 但输出像素完全不变（1K 与 4K 同为 1920×1280），
-    发了反而误导；清单完全没声明的模型（如 muse）当未知处理，seed 照发，
-    provider 拒收时由 :func:`generate_image` 自动降级重试。
+    画幅三选一：
+    ① 模型声明了 ``resolution`` 枚举且 ``aspect_ratio`` 合法 → 发
+       ``aspect_ratio`` + ``resolution``，**不发像素 ``size``** —— 像素由
+       provider 按自己的档位定义算（muse-image-2 有 4,608,000px 面积上限，
+       charvar 本地长边表 3.5K=3584 / 4K=4096 算出 7~9MP 会被 400）；
+    ② 否则模型支持 ``size``（或清单未知）→ 发 ``size`` 显式像素
+       （``"{width}x{height}"``，像素精确）；
+    ③ 否则模型声明了 ``aspect_ratio`` → 只发 ``aspect_ratio``；
+    ④ 都没有 → 画幅参数一个不发。
     """
     if not prompt or not prompt.strip():
         raise OpenRouterParamError("prompt 不能为空")
@@ -735,29 +794,56 @@ def build_generate_body(
     # seed 的清单语义：**显式声明了却没列 seed**（如 flux-3-image-klein）→ 不发，
     # provider 会直接 400；清单完全没声明任何参数（如 muse）当未知处理，照发，
     # provider 拒收时由 _post_generate 的自动降级兜底。
-    if seed is not None and (not caps.declared or "seed" in caps.declared):
+    if seed is not None and _param_supported(caps, "seed"):
         body["seed"] = normalize_seed(seed)
-    if reference_paths and caps.supports_refs:
+    if (
+        reference_paths
+        and caps.supports_refs
+        and _param_supported(caps, "input_references")
+    ):
         body["input_references"] = build_input_references(reference_paths)
 
-    # 画幅的清单语义与 seed 同构：声明了参数却没列 size（flux-3 这类只收
-    # 「分辨率档 + aspect_ratio」）→ 改发 aspect_ratio（值在模型枚举内才发）；
-    # 探测缓存记过 size 被拒的一并换道。清单为空或没有可用的 aspect 表达时
-    # 仍发 size —— 它是像素精确的通路，错报由 _post_generate 降级兜底。
-    size_supported = (not caps.declared or "size" in caps.declared) and "size" not in caps.rejected
-    aspect_ok = aspect_ratio and (not caps.aspect_ratios or aspect_ratio in caps.aspect_ratios)
-    if size_supported or not aspect_ok:
-        body["size"] = f"{width}x{height}"
-    else:
+    # 画幅三选一，只发模型清单声明支持的参数（不支持的不传）：
+    # ① 模型声明了 resolution 枚举且 aspect 合法 → aspect_ratio + resolution：
+    #    provider 按自己的档位定义算像素（muse-image-2 面积上限 4,608,000px，
+    #    本地长边表 3.5K=3584 / 4K=4096 算出 7~9MP 会直接被 400）；不再叠加 size
+    # ② 否则模型支持 size（或清单未知）→ 发像素 size（像素精确，老路）
+    # ③ 否则发 aspect_ratio
+    # ④ 都没有 → 画幅参数一个不发（provider 用默认画幅），别发不支持的参数换 400
+    aspect_ok = (
+        bool(aspect_ratio)
+        and _param_supported(caps, "aspect_ratio")
+        and (not caps.aspect_ratios or aspect_ratio in caps.aspect_ratios)
+    )
+    size_ok = _param_supported(caps, "size")
+    provider_resolution = (
+        _provider_resolution(resolution, caps)
+        if _param_supported(caps, "resolution")
+        else None
+    )
+    if provider_resolution and aspect_ok:
         body["aspect_ratio"] = aspect_ratio
-
-    provider_resolution = _provider_resolution(resolution, caps)
-    # 分辨率档与像素精确 size 是 provider 侧两套并发档型：多数模型（tencent）
-    # 两个都收，但 MiniMax 系声明了 size 却拒收 size×resolution 组合 ——
-    # 由 _post_generate 降级（摘 resolution）实测记案后按探测缓存闭嘴，
-    # 不预先全量不发，避免误伤真收该组合的模型。
-    if provider_resolution and not ("size" in body and "resolution" in caps.rejected):
         body["resolution"] = provider_resolution
+    elif size_ok:
+        body["size"] = f"{width}x{height}"
+        # 模型同时声明了 resolution 枚举、但 aspect 不合法（没法走 ①）时才到
+        # 这里：保留 resolution（MiniMax 系拒收 size×resolution 时由
+        # _post_generate 降级摘掉并记探测缓存）
+        if provider_resolution:
+            body["resolution"] = provider_resolution
+    elif aspect_ok:
+        body["aspect_ratio"] = aspect_ratio
+        if provider_resolution:
+            body["resolution"] = provider_resolution
+    elif provider_resolution:
+        body["resolution"] = provider_resolution
+    else:
+        logger.warning(
+            "openrouter.framing_dropped | model=%s | aspect=%s | "
+            "模型清单未声明 size/aspect_ratio/resolution，画幅参数不发",
+            model,
+            aspect_ratio,
+        )
     provider_quality = _provider_quality(quality, caps)
     if provider_quality:
         body["quality"] = provider_quality
@@ -815,6 +901,8 @@ def _provider_resolution(resolution: str | None, caps: ModelCapabilities) -> str
 def _provider_quality(quality: str | None, caps: ModelCapabilities) -> str | None:
     """质量档：只有模型声明了 quality 且值在枚举内才发；"auto" = 不发。"""
     if not quality:
+        return None
+    if "quality" in caps.rejected:
         return None
     value = str(quality).strip().lower()
     if not value or value == "auto":
@@ -977,6 +1065,11 @@ def generate_image(
         )
 
     caps = model_capabilities(model_id)
+    # 缺省档位补模型默认：muse-image-2 → resolution 4K + output_format png；
+    # 显式给了的不动（build_generate_body 再按清单枚举校验能不能发）。
+    resolution, output_format = apply_model_defaults(
+        model_id, resolution=resolution, output_format=output_format, caps=caps
+    )
     body = build_generate_body(
         prompt=prompt,
         model=model_id,
@@ -1190,9 +1283,13 @@ def build_gif_body(
         "prompt": prompt.strip(),
         "output_format": "gif",
     }
-    if seed is not None and (not caps.declared or "seed" in caps.declared):
+    if seed is not None and _param_supported(caps, "seed"):
         body["seed"] = normalize_seed(seed)
-    if reference_paths and caps.supports_refs:
+    if (
+        reference_paths
+        and caps.supports_refs
+        and _param_supported(caps, "input_references")
+    ):
         body["input_references"] = build_input_references(reference_paths)
     # 画幅只走比例枚举：值不在模型枚举里就不发（auto 语义交给 provider）
     if aspect_ratio:

@@ -1418,7 +1418,7 @@ def image_openrouter(
     ),
     aspect: str = typer.Option("3:4", "--aspect", help="画幅：1:1/3:4/4:5/16:9/4:3/9:16/9:20/2:3/3:2/21:9"),
     resolution: str = typer.Option(
-        "1k", "--resolution", help="分辨率：1k/2k 或模型声明枚举值（512/1K/1.5K/2K/4K…）；空 = 设置页/env 模式默认"
+        "", "--resolution", help="分辨率：1k/2k 或模型声明枚举值（512/1K/1.5K/2K/4K…）；空 = 设置页/env/模型默认（muse-image-2 → 4K）"
     ),
     seed: int = typer.Option(0, "--seed", help="采样种子（0 = 固定复现；换种子出不同图）"),
     model: Optional[str] = typer.Option(
@@ -1431,7 +1431,7 @@ def image_openrouter(
         "", "--background", help="背景处理 auto/transparent/opaque（空或 auto = 不发送；transparent 出透明无背景图，模型声明才生效）"
     ),
     output_format: str = typer.Option(
-        "", "--output-format", help="输出格式 png/jpeg/webp/gif/svg（模型声明枚举内才生效；空 = 不发送；transparent 自动选 png/webp）"
+        "", "--output-format", help="输出格式 png/jpeg/webp/gif/svg（模型声明枚举内才生效；空 = 设置页/模型默认 png；transparent 自动选 png/webp）"
     ),
     out: Optional[Path] = typer.Option(None, "--out", "-o", help="另外落一份到这个路径"),
     json_out: bool = typer.Option(False, "--json", help="结果以 JSON 输出到终端"),

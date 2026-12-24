@@ -140,7 +140,10 @@ def test_generate_openrouter(client, monkeypatch):
     out = resp.json()
     assert out["provider"] == "openrouter"
     assert out["cost"] == 0.01
-    assert calls and calls[0]["width"] == 1024 and calls[0]["height"] == 1024
+    # 默认模型 muse-image-2 的模型默认档位是 4K → 1:1 = 4096×4096
+    assert calls and calls[0]["width"] == 4096 and calls[0]["height"] == 4096
+    assert calls[0]["resolution"] == "4K"
+    assert calls[0]["output_format"] == "png"
     assert client.get(out["image_url"]).status_code == 200
 
 

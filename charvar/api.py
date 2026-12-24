@@ -1789,6 +1789,7 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
         )
         effective_resolution = (resolution or "").strip() or mcfg["resolution"]
         effective_quality = (quality or "").strip() or mcfg["quality"]
+        effective_output_format = (output_format or "").strip() or mcfg.get("output_format", "")
         creds = settings_service.openrouter_credentials(conn)
         api_key, base_url = creds["api_key"], creds["base_url"]
         entries: list[dict[str, Any]] = []
@@ -1807,7 +1808,7 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
                     seed=seed,
                     quality=effective_quality,
                     background=background,
-                    output_format=output_format,
+                    output_format=effective_output_format,
                 ): item
                 for item in result.items
             }
@@ -3399,7 +3400,7 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
                     seed=seed,
                     quality=(str(queued.get("quality") or "")).strip() or mcfg["quality"],
                     background=(str(queued.get("background") or "")).strip() or None,
-                    output_format=(str(queued.get("output_format") or "")).strip() or None,
+                    output_format=(str(queued.get("output_format") or "")).strip() or mcfg.get("output_format", "") or None,
                 )
                 if not entry.get("ok"):
                     raise HTTPException(502, f"重新生成失败：{entry.get('error') or '未知错误'}")

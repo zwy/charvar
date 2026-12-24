@@ -64,7 +64,7 @@ COMFYUI_WORKFLOWS_DIR=./data/workflows
 ```env
 OP_API_KEY=sk-or-v1-******            # OpenRouter 凭据（生图/视频/语音/音乐/GIF 共用；不回退 LLM_API_KEY）
 OP_BASE_URL=https://openrouter.ai/api/v1
-OP_IMAGE_MODEL=meta/muse-image        # 默认模型
+OP_IMAGE_T2I_MODEL=meta/muse-image-2 # 默认模型（缺省也是它）
 OP_IMAGE_TIMEOUT=300                 # 秒，可选
 ```
 
@@ -77,7 +77,7 @@ OP_IMAGE_TIMEOUT=300                 # 秒，可选
 限制（与 ComfyUI 的差异，先知道再用）：
 
 - **没有负向提示词**：OpenRouter Images API 无此字段，推送面板不提供负向词栏。
-- **画幅走 `size` 显式像素**：`size` 是 OpenRouter 层的通用参数，provider 实测都吃，且像素精确（qwen / tencent 原样输出）。各模型自己的 `aspect_ratio` 枚举不全（tencent 不含 `21:9`，会 400），所以按 ComfyUI 同一套 `dimensions_for()` 算出宽高后传 `size`。
+- **只发模型清单声明支持的参数**：画幅优先走 `aspect_ratio` + `resolution`（模型声明了 `resolution` 枚举且 aspect 合法时，由 provider 按自己的档位算像素；muse-image-2 有 4,608,000px 面积上限），否则发像素 `size`（模型支持/未知时），否则只发 `aspect_ratio`；都没有就不发。缺省档位补模型默认：`meta/muse-image-2` → resolution **4K** + output_format **png**（各档同价 $0.01）；模型清单不支持的参数不发送。
 - **参数会被自动降级**：provider 拒收某个参数时（实测 grok 声明支持 `quality` 但 provider 拒收），自动摘掉该参数重试，并记进 `data/openrouter/capabilities.json`，下次同一模型直接不发了。`size` 被拒则退到 `aspect_ratio`（画幅从像素精确退化为比例枚举）。
 - **清单不是永远准**：`supported_parameters` 是目录级声明。muse-image 声明为空但实际接受 `size` / `aspect_ratio` / `resolution` / `output_format` / `seed`；反过来 grok 声明 `quality` 但 provider 拒收。**以清单为基准 + 探测修正**。
 - **参考图按顺序对应**：勾选的参考图依次对应提示词里的 the first / second… reference image；提示词里的 `<imageN>` 标签会被替换成序数词（不替换的话模型会把字面标签画进图里）。没有参考图时指向句整段摘掉。只支持文生图的模型（如 `recraft/recraft-v4.1-flash`，清单里没有 image 输入）不发送参考图。
@@ -85,7 +85,7 @@ OP_IMAGE_TIMEOUT=300                 # 秒，可选
 - **seed 不保证确定性**：同一 seed 两次请求可能返回不同的图（provider 侧不保证），「重新生成」不保证同种子出同图。
 - **没有排队**：一次请求内并发 4 路同步出图。单价约 **$0.01/张**（muse-image）、$0.024/张（hy-image）；30 条约 $0.3。
 - **分辨率档位可能无效**：muse-image 接受 `resolution` 但输出像素不变（1K 与 4K 同为 1920×1280），所以面板按清单隐藏该档位——清单没声明就不发。
-- **输出格式随模型**：muse-image 默认返回 webp（charvar 全链路已支持），ComfyUI 产物是 png。
+- **输出格式**：默认请求 png（模型清单声明 `output_format` 且含 png 才发，没声明不发）。
 
 ## LLM 配置（可选）
 

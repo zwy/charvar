@@ -693,6 +693,7 @@ def _generate_openrouter(
     # 参数默认链：请求显式 > 设置页/env 的模式默认；枚举校验在 openrouter_image 里做
     resolution = (req.resolution or "").strip() or mcfg["resolution"]
     quality = (req.quality or "").strip() or mcfg["quality"]
+    output_format = (req.output_format or "").strip() or mcfg.get("output_format", "")
     if not api_key:
         raise AdhocError(
             "缺少 OpenRouter API Key：请在「设置」页配置 OpenRouter 凭据，或设环境变量 OP_API_KEY（旧名 OP_IMAGE_API_KEY）"
@@ -728,7 +729,7 @@ def _generate_openrouter(
             resolution=resolution,
             quality=quality,
             background=(req.background or "").strip() or None,
-            output_format=(req.output_format or "").strip() or None,
+            output_format=output_format or None,
         )
     except openrouter_image.OpenRouterImageError as exc:
         raise AdhocError(f"OpenRouter 生图失败：{exc}") from exc

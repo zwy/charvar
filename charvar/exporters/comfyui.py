@@ -205,7 +205,7 @@ def dimensions_for(
     return (long_side, short_side) if w_ratio >= h_ratio else (short_side, long_side)
 
 
-_PROVIDER_RES_RE = re.compile(r"^(\d+(?:\.\d+)?)\s*[kK]?$")
+_PROVIDER_RES_RE = re.compile(r"^(\d+(?:\.\d+)?)\s*([kK])?$")
 
 
 def _generic_long_side(tier: str) -> int | None:

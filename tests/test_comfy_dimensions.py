@@ -76,6 +76,15 @@ def test_openrouter_keeps_long_side_algorithm():
     assert comfyui.dimensions_for("2:3", "2k", None, use_model_native=False) == (1344, 2048)
 
 
+def test_openrouter_provider_tiers():
+    """provider 枚举写法（1.5K/2.5K/3.5K/4K/512）都要能算长边，不能炸。"""
+    assert comfyui.dimensions_for("16:9", "1.5K", None, use_model_native=False) == (1536, 896)
+    assert comfyui.dimensions_for("16:9", "2.5K", None, use_model_native=False) == (2560, 1408)
+    assert comfyui.dimensions_for("16:9", "3.5K", None, use_model_native=False) == (3584, 2048)
+    assert comfyui.dimensions_for("16:9", "4K", None, use_model_native=False) == (4096, 2304)
+    assert comfyui.dimensions_for("16:9", "512", None, use_model_native=False) == (512, 256)
+
+
 def test_auto_maps_by_framing():
     item = SimpleNamespace(index=0, variant_id="full_front", meta={"framing": "full"})
     near_item = SimpleNamespace(index=1, variant_id="head_front", meta={"framing": "head"})

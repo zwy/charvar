@@ -623,13 +623,16 @@ def test_subject_image_openrouter_uses_per_kind_default_size(client, tmp_path, m
     client.put(
         "/settings",
         json={
+            # 显式把模式分辨率定为 1k（覆盖 muse-image-2 的模型默认 4K），
+            # 才能验证槽位各用各的画幅 / 档位
+            "openrouter": {"t2i_resolution": "1k", "i2i_resolution": "1k"},
             "image_sizes": {
                 "character_sheet": {"aspect_ratio": "16:9", "resolution": "1k"},
                 "headshot": {"aspect_ratio": "3:4", "resolution": "1k"},
                 "front": {"aspect_ratio": "2:3", "resolution": "1k"},
                 "side": {"aspect_ratio": "2:3", "resolution": "1k"},
                 "behind": {"aspect_ratio": "2:3", "resolution": "1k"},
-            }
+            },
         },
     )
 
