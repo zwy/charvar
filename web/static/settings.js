@@ -136,7 +136,7 @@ async function loadSettings() {
     await refreshOpenRouterSettingFields(settings);
     $("#set-or-base").value = or.base_url || "";
     $("#set-or-key").value = "";
-    $("#set-or-key").placeholder = settings.openrouter_configured ? "已配置（留空保持不变）" : "留空 = OP_API_KEY（再回退 LLM_API_KEY）";
+    $("#set-or-key").placeholder = settings.openrouter_configured ? "已配置（留空保持不变）" : "留空 = 环境变量 OP_API_KEY";
     // OpenRouter 视频：模型下拉来自 /videos/models 目录；已存值不在清单里时补一项
     const orv = settings.openrouter_video || {};
     let videoCatalog = null;

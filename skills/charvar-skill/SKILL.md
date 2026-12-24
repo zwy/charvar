@@ -5,7 +5,7 @@ description: Generate images/videos/audio with the charvar project's ComfyUI, Op
 
 # charvar 生图
 
-版本：1.25.0  
+版本：1.26.0  
 更新：2026-12-24
 
 通过 charvar 项目的 CLI 出图。三条后端：**comfyui**（本机/局域网 ComfyUI）、
@@ -442,7 +442,7 @@ LLM 保留身份/服装/配饰/画风事实（人设相关的墨镜/头盔等一
 |---|---|
 | `charvar: command not found` | 用绝对路径 `~/.local/bin/charvar`；还不行就跑 `scripts/install_cli.sh` |
 | ComfyUI 连不上 | 检查 `COMFYUI_HOST` / `COMFYUI_PORT`（`.env`）与 ComfyUI 是否在跑 |
-| OpenRouter 报 key 缺失 | 设 `OP_IMAGE_API_KEY` 或 `LLM_API_KEY` |
+| OpenRouter 报 key 缺失 | 设 `OP_API_KEY`（或旧名 `OP_IMAGE_API_KEY`），或在设置页「OpenRouter 凭据」填；不回退 `LLM_API_KEY` |
 | 即梦报登录态无效 | 让用户手动跑 `dreamina login`（授权 URL 手动在浏览器打开），别由 agent 代登 |
 | 即梦报找不到 dreamina-canvas CLI | 跑 `curl -fsSL https://jimeng.jianying.com/canvas-cli/install.sh \| bash` 安装，或设 `DREAMINA_CLI` 指向可执行文件 |
 | 即梦报提示词超限 | 画布生图按模型限长（2000/5000/1024，见 `charvar image dreamina --help`），先压缩提示词 |
@@ -451,6 +451,7 @@ LLM 保留身份/服装/配饰/画风事实（人设相关的墨镜/头盔等一
 
 ## 版本记录
 
+1.26.0（2026-12-24）：LLM 与 OpenRouter 凭据彻底分开：`LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` 只服务文本/视觉 LLM 通路；OpenRouter（生图/视频/语音/音乐/GIF）共用一套 `OP_API_KEY` / `OP_BASE_URL`（旧名 `OP_IMAGE_API_KEY` 保留为别名），**不再回退 `LLM_API_KEY`**；设置页拆卡并修复保存设置时 openrouter key 被 LLM key 覆盖的 bug。细则 README.md。
 1.25.0（2026-12-24）：`charvar extract --image` 支持可重复多张（**≤4 张**）：同一对象的不同角度/局部细节一起反推，合并成一条完整提示词（重复细节只写一次、各图独有细节都写进去，不逐张描述、不写拼图布局、不把张数写进提示词）；超过 4 张 exit 1。细则 docs/提示词提取.md。
 1.24.0（2026-12-23）：新增 `charvar costume convert <提示词> --display ghost|flat_lay|mannequin --image <服装图>`：服装原图 + 该图提示词 → 幽灵/平铺/人台制图提示词（只输出英文单段 t2i 提示词，不落 DB/runs；原图视觉事实优先、提示词补细节、冲突以原图为准；平铺按 `Flat lay clothing product photography...` 规范结构、幽灵按 `Ghost mannequin product photography...` 头锚与无头无身边界句、人台按自建库 ref_prompt 写法；含头锚/边界句/滤镜词/中文软告警）。细则 docs/服饰库.md。
 1.23.0（2026-12-23）：`charvar subject prompt` 槽位提示词按服饰/画风新规则优化：共享规则（画风固定、去滤镜/CCD/低画质词、服装穿好、人设配饰取景内保留、服饰照搬 `<image1>`/赤足不补鞋、character_sheet 按场景补鞋袜）＋每槽位取景范围（headshot 只写腰部以上、portrait 只写锁骨以上不写衣物、behind 只写背面不写表情与正面五官、side 只写侧面可见项、front 完整全身）；新增 `--requirement` 用户补充要求（可重复，最高优先级，槽位不展示的部位自动忽略）。细则 docs/槽位图出图.md。
@@ -469,7 +470,6 @@ LLM 保留身份/服装/配饰/画风事实（人设相关的墨镜/头盔等一
 - **1.7.0**（2026-11-04）视频接入即梦（Dreamina CLI）：`charvar video dreamina`（子命令按输入分派，默认 seedance2.0fast_vip）；`video models --provider dreamina`；网页视频页供应商切换；设置页「即梦视频」组。
 
 1.6.0（2026-10-28）：**新增语音生成通路（OpenRouter TTS）**：`charvar tts openrouter`（文本 → wav/mp3，同步）与 `charvar tts models`（模型/voice 清单）。默认模型免费档 `heygen/heygen-voice-1-turbo:free`（`OP_TTS_MODEL` 可换），网页顶栏新增「语音」页签同一条通路。要点：voice 目录枚举非空时实测必填（空值自动取第一项兜底）；HeyGen 系 5000 字符单次上限提交前拦截；裸 PCM 按响应头采样率封装成 wav，MiniMax 只出 mp3（格式给错自动换档重试并记探测缓存）。声音克隆（参考音频）第二期再接。
-
 1.5.0（2026-10-26）：**主体图槽位提示词起草开放到 CLI**（网页「AI 起草」同一条链路）。此前起草
 槽位提示词只能在网页上对「已入库 + 有模板」的主体做；现在 `charvar subject prompt` 支持
 `--material` / `--material-file` 自定义参考资料 —— **没有主体档案、没有模板，只有一段角色描述

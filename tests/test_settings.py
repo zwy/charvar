@@ -79,6 +79,29 @@ def test_llm_api_key_kept_when_blank(client, tmp_path):
     assert settings.llm.api_key == "sk-new"
 
 
+def test_openrouter_api_key_kept_when_blank_and_isolated_from_llm(client, tmp_path):
+    """openrouter 留空保留它自己的 key；存 LLM 不会把 LLM key 抄进 openrouter。"""
+    db = pathlib.Path(tmp_path) / "test.db"
+    # 先只配 LLM key，再存 openrouter（api_key 留空）→ openrouter 保持为空，不借 LLM 的 key
+    client.put("/settings", json={"llm": {"api_key": "sk-llm-only"}})
+    client.put("/settings", json={"openrouter": {"base_url": "https://openrouter.ai/api/v1", "api_key": ""}})
+    settings = get_settings(storage.connect(db))
+    assert settings.openrouter.api_key == ""
+    # 显式配好 openrouter key 后，整页保存（两边 api_key 都留空 / llm 换新 key）各自保留
+    client.put("/settings", json={"openrouter": {"api_key": "sk-or-keep"}})
+    client.put(
+        "/settings",
+        json={
+            "llm": {"api_key": "sk-llm-new", "base_url": "https://ollama.example/v1", "model": "m"},
+            "openrouter": {"api_key": "", "i2i_model": "meta/muse-image-2"},
+        },
+    )
+    settings = get_settings(storage.connect(db))
+    assert settings.llm.api_key == "sk-llm-new"
+    assert settings.openrouter.api_key == "sk-or-keep"
+    assert settings.openrouter.i2i_model == "meta/muse-image-2"
+
+
 def test_default_image_sizes_shape():
     sizes = default_image_sizes()
     assert sizes["character_sheet"].aspect_ratio == "3:4"

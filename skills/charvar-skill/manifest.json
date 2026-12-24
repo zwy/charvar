@@ -1,6 +1,6 @@
 {
   "name": "charvar-skill",
-  "version": "1.25.0",
+  "version": "1.26.0",
   "updated": "2026-12-24",
   "description": "按提示词实际出图/出视频/出动画的 Claude Code skill：ComfyUI、OpenRouter、即梦三条通路（OpenRouter 支持透明背景 transparent 与输出格式 output_format，做无背景贴纸）+ 视频/图片放大（SeedVR2/FFmpeg）+ OpenRouter 语音（TTS）+ 音乐（Lyria 3）+ 动画 GIF（gpt-image-2.6）+ 主体档案 CLI + 提示词提取（帖子原文 → 结构化卡片 extract；图片无提示词用 --image 反推，可重复 ≤4 张多角度合并）+ 帖子结构化分类（classify）+ 角色设定图提示词（subject sheet 四/六视图）。",
   "entrypoint": "SKILL.md",
@@ -16,6 +16,11 @@
     "note": "本 skill 无自带脚本；由仓库级 tests/test_skills.py 校验 frontmatter、版本同步与文件清单。"
   },
   "history": [
+    {
+      "version": "1.26.0",
+      "updated": "2026-12-24",
+      "note": "LLM 与 OpenRouter 凭据彻底分开：LLM_BASE_URL/LLM_API_KEY/LLM_MODEL 只服务文本/视觉 LLM 通路；OpenRouter（生图/视频/语音/音乐/GIF）共用一套 OP_API_KEY/OP_BASE_URL（旧名 OP_IMAGE_API_KEY 保留为别名），不再回退 LLM_API_KEY；设置页拆卡并修复保存设置时 openrouter key 被 LLM key 覆盖的 bug。细则 README.md。"
+    },
     {
       "version": "1.25.0",
       "updated": "2026-12-24",

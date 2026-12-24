@@ -56,7 +56,7 @@ class OpenRouterSettings(BaseModel):
       **请求显式给了就不用它，没给才作为默认**；能不能发还得以所选模型的
       supported_parameters 枚举为准（charvar/openrouter_image 在调用时校验）。
     - base_url / api_key 是**生图 / 视频 / 语音共用**的 OpenRouter 凭据（不按模式拆）：
-      请求显式 > DB > env ``OP_BASE_URL`` / ``OP_API_KEY`` > 旧 env（OP_IMAGE_API_KEY / LLM_API_KEY）>
+      请求显式 > DB > env ``OP_BASE_URL`` / ``OP_API_KEY`` > 旧 env（OP_IMAGE_API_KEY，仅 OpenRouter 家族）>
       默认（openrouter.ai/api/v1 / 缺 key 报错）。api_key 读接口永远掩码；
       LLM 文本通路不在这条链上（LLM_* 独立供应商）。
     """
@@ -94,7 +94,7 @@ class OpenRouterVideoSettings(BaseModel):
     """OpenRouter 视频生成配置（视频，``charvar.adhoc_video``）。
 
     - model 空串 = 用 env ``OP_VIDEO_MODEL``（再缺省 heygen/heygen-video-1）；
-    - API key 与生图同链路（OP_IMAGE_API_KEY / LLM_API_KEY），这里不重复配；
+    - API key 与生图同链路（OP_API_KEY / 旧名 OP_IMAGE_API_KEY），这里不重复配；
     - duration / resolution / aspect_ratio 不进配置：枚举随所选模型的目录条目变
       （supported_durations/supported_resolutions/supported_aspect_ratios），
       面板/CLI 按枚举逐请求选，默认值由调用方定。
@@ -123,7 +123,7 @@ class OpenRouterTtsSettings(BaseModel):
     """OpenRouter 语音合成(TTS)配置(语音,``charvar.adhoc_tts``)。
 
     - model 空串 = 用 env ``OP_TTS_MODEL``(再缺省 heygen/heygen-voice-1-turbo:free);
-    - API key 与生图/视频同链路(OP_IMAGE_API_KEY / LLM_API_KEY),这里不重复配;
+    - API key 与生图/视频同链路(OP_API_KEY / 旧名 OP_IMAGE_API_KEY),这里不重复配;
     - voice / response_format 不进配置:voice 随所选模型的目录枚举变
       (supported_voices,枚举非空时 client 兜底第一项),response_format 由
       client 按探测缓存/静态表自动协商 —— 都不适合设全局默认。
@@ -305,7 +305,7 @@ def save_settings(conn: sqlite3.Connection, patch: dict) -> AppSettings:
         if key in ("llm", "openrouter") and isinstance(value, dict):
             value = {**value}
             if not str(value.get("api_key") or "").strip():
-                value["api_key"] = getattr(get_settings(conn), "llm").api_key
+                value["api_key"] = getattr(get_settings(conn), key).api_key
         storage.set_setting(conn, key, value)
     return get_settings(conn)
 
@@ -314,7 +314,8 @@ def openrouter_credentials(conn: sqlite3.Connection) -> dict[str, str]:
     """OpenRouter 凭据（生图 / 视频 / 语音共用）：DB > env > 缺省。
 
     - base_url：设置页 > ``OP_BASE_URL`` > openrouter.ai/api/v1；
-    - api_key：设置页 > ``OP_API_KEY`` > 旧 ``OP_IMAGE_API_KEY`` / ``LLM_API_KEY``。
+    - api_key：设置页 > ``OP_API_KEY`` > 旧 ``OP_IMAGE_API_KEY``。
+    不回退 ``LLM_API_KEY``：LLM 与 OpenRouter 是两套独立凭据，互不借用。
     缺 key 返回空串（上游函数抛参数错误并给配置指引），这里不预拦。
     """
     from charvar import openrouter_image

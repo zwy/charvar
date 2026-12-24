@@ -19,7 +19,7 @@
 红线(同 AGENTS.md / adhoc_tts):
 - OpenRouter 请求一律走 ``charvar.openrouter_music`` 的客户端(``trust_env=False``,
   绕 shell 代理);
-- API key 与生图同链路(``OP_IMAGE_API_KEY`` / ``LLM_API_KEY``);
+- API key 与生图/视频/语音共用一套 OpenRouter 凭据(``OP_API_KEY`` / 旧名 ``OP_IMAGE_API_KEY``);
 - 不引入随机源:seed 只透传调用方显式给的值(空 = 不发送);
 - 不落 runs 表(临时性质,图片墙 / 历史都不会扫到,这是预期的)。
 """

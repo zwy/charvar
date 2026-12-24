@@ -27,7 +27,7 @@ manifest.json）。manifest 记完整请求与作业 id，便于复现与续查�
 
 红线（同 AGENTS.md / adhoc）：
 - OpenRouter 请求一律走 ``charvar.openrouter_video`` 的客户端（``trust_env=False``，绕 shell 代理）；
-- OpenRouter 的 API key 与生图同链路（``OP_IMAGE_API_KEY`` / ``LLM_API_KEY``）；
+- OpenRouter 的 API key 与生图/语音/音乐共用一套（``OP_API_KEY`` / 旧名 ``OP_IMAGE_API_KEY``）；
 - 即梦通路无鉴权配置（本机 ``dreamina-canvas auth login`` 登录态），**无 seed 参数**：请求
   里的 seed 只记 manifest，绝不发送（``dreamina_video`` 负责枚举与组合校验）；
 - 参考图/首帧统一走 ``charvar.reference_images`` 预处理（长边 1536 / JPEG q88），
@@ -724,7 +724,7 @@ def _submit(req: VideoRequest, run_id: str, db_path: Path | None) -> dict[str, A
     api_key, base_url = creds["api_key"], creds["base_url"]
     if not api_key:
         raise AdhocVideoError(
-            "缺少 OpenRouter API Key：请设置 OP_API_KEY，或在「设置」页 / 旧环境变量 OP_IMAGE_API_KEY、LLM_API_KEY 配"
+            "缺少 OpenRouter API Key：请在「设置」页配置 OpenRouter 凭据，或设环境变量 OP_API_KEY（旧名 OP_IMAGE_API_KEY）"
         )
     first_frame, last_frame, refs = _prepare_images(req, run_dir)
     # 参考视频不预处理（无压缩逻辑可用；原样 data URL 发），但先把魔数验一遍

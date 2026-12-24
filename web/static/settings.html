@@ -5,11 +5,12 @@
 <header class="topbar"></header>
 <main>
 <section id="page-settings">
-<div class="card"><h2>LLM</h2><div class="settings-grid">
+<div class="card"><h2>LLM（文本 / 视觉）</h2><div class="settings-grid">
 <label>Base URL<input type="text" id="set-llm-base" placeholder="留空 = 环境变量 LLM_BASE_URL"></label>
 <label>模型<input type="text" id="set-llm-model" placeholder="留空 = LLM_MODEL"></label>
 <label>API Key<input type="password" id="set-llm-key" placeholder="留空 = LLM_API_KEY（已配置则留空即可）" autocomplete="off"></label>
 <label>默认负向提示词<input type="text" id="set-negative" placeholder="主体图生成时统一追加（可留空）"></label>
+<p class="form-note">只给文本 / 视觉 LLM 通路用（提示词改写、分类、图片反推等）；与 OpenRouter 凭据互不共用。</p>
 </div></div>
 <div class="card"><h2>主体图默认尺寸</h2><div id="settings-sizes" class="size-grid"></div></div>
 <div class="card"><h2>生图 Workflow</h2><div class="settings-grid">
@@ -25,10 +26,10 @@
 <label>图片 workflow（SeedVR2）<select id="set-ups-image-workflow"></select></label>
 <p class="form-note">「放大」页签的视频/图片默认档位与 SeedVR2 workflow；workflow 只在 SeedVR2 后端生效，留空走兜底。</p>
 </div></div>
-<div class="card"><h2>OpenRouter 凭据</h2><div class="settings-grid">
+<div class="card"><h2>OpenRouter 凭据（生图 / 视频 / 语音 / 音乐 / GIF 共用）</h2><div class="settings-grid">
 <label>Base URL<input type="text" id="set-or-base" placeholder="留空 = OP_BASE_URL（默认 openrouter.ai/api/v1）"></label>
-<label>API Key<input type="password" id="set-or-key" placeholder="留空 = OP_API_KEY（再回退 LLM_API_KEY）" autocomplete="off"></label>
-<p class="form-note">生图 / 视频 / 语音共用；默认链：这里 &gt; env。LLM 通路不在这张卡上。</p>
+<label>API Key<input type="password" id="set-or-key" placeholder="留空 = OP_API_KEY" autocomplete="off"></label>
+<p class="form-note">OpenRouter 所有通路共用这一套，默认链：这里 &gt; env（OP_BASE_URL / OP_API_KEY）；与上方 LLM 凭据互不共用。</p>
 </div></div>
 <div class="card"><h2>OpenRouter 生图</h2>
 <div class="or-mode-grid">
@@ -46,7 +47,7 @@
 </section>
 <section class="or-mode-group">
 <div class="actions"><button id="btn-or-models-refresh">拉取模型清单</button><span id="or-models-status" class="status"></span></div>
-<p class="form-note">API Key 统一用环境变量 OP_IMAGE_API_KEY / LLM_API_KEY，设置页不再配置。</p>
+<p class="form-note">API Key / Base URL 用上方「OpenRouter 凭据」卡（或环境变量 OP_API_KEY / OP_BASE_URL）。</p>
 </section>
 <p class="form-note">分辨率 / 质量档按模型声明动态显示，不支持的档不出现；留空 = 请求显式值 &gt; 这里 &gt; env。</p>
 </div>

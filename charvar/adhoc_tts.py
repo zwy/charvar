@@ -19,7 +19,7 @@
 红线(同 AGENTS.md / adhoc):
 - OpenRouter 请求一律走 ``charvar.openrouter_tts`` 的客户端(``trust_env=False``,
   绕 shell 代理);
-- API key 与生图同链路(``OP_IMAGE_API_KEY`` / ``LLM_API_KEY``);
+- API key 与生图/视频/音乐共用一套 OpenRouter 凭据(``OP_API_KEY`` / 旧名 ``OP_IMAGE_API_KEY``);
 - 文本无随机源;heygen 系 5000 字符上限提交前拦截(超限是 provider 400);
 - 不落 runs 表(临时性质,图片墙 / 历史都不会扫到,这是预期的)。
 """

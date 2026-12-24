@@ -18,7 +18,7 @@
   代理走 :func:`resolve_proxy` 链，``OP_VIDEO_PROXY`` > 系统代理 > 直连，与音乐通路
   同款——OpenRouter 按出口 IP 判区，直连推理 POST 被 400）、
   seed 收敛到 2^53-1、API key 复用 ``openrouter_image.resolve_api_key``
-  （``OP_IMAGE_API_KEY`` / ``LLM_API_KEY``，同一家 OpenRouter）。
+  （``OP_API_KEY`` / 旧名 ``OP_IMAGE_API_KEY``）。不回退 ``LLM_API_KEY``（LLM 与 OpenRouter 凭据分开）。
 
 模型目录缓存在 ``data/openrouter/video-models.json``——与生图的
 ``api-response.json`` 是两个端点、两份缓存。
@@ -106,7 +106,7 @@ def resolve_model(model: str | None = None) -> str:
 
 
 def resolve_api_key(api_key: str | None = None) -> str:
-    """API key 与生图同链路：显式 > OP_API_KEY > OP_IMAGE_API_KEY（旧） > LLM_API_KEY（旧回退）。"""
+    """API key 与生图/语音/音乐共用同一套 OpenRouter 凭据：显式 > OP_API_KEY > OP_IMAGE_API_KEY（旧）。"""
     return openrouter_image.resolve_api_key(api_key)
 
 
@@ -563,7 +563,7 @@ def submit(
     key = resolve_api_key(api_key)
     if not key:
         raise OpenRouterVideoParamError(
-            "缺少 OpenRouter API Key：请设置 OP_API_KEY，或在「设置」页 / 旧环境变量 OP_IMAGE_API_KEY、LLM_API_KEY 配"
+            "缺少 OpenRouter API Key：请在「设置」页配置 OpenRouter 凭据，或设环境变量 OP_API_KEY（旧名 OP_IMAGE_API_KEY）"
         )
     current = dict(body)
     tried: set[str] = set()

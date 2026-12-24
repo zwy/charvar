@@ -436,7 +436,7 @@ def generate(
     key = resolve_api_key(api_key)
     if not key:
         raise OpenRouterMusicParamError(
-            "缺少 OpenRouter API Key:请设置 OP_API_KEY,或在「设置」页 / 旧环境变量 OP_IMAGE_API_KEY、LLM_API_KEY 配"
+            "缺少 OpenRouter API Key:请在「设置」页配置 OpenRouter 凭据,或设环境变量 OP_API_KEY(旧名 OP_IMAGE_API_KEY)"
         )
 
     body = build_body(

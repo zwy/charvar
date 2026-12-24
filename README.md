@@ -62,12 +62,13 @@ COMFYUI_WORKFLOWS_DIR=./data/workflows
 除 ComfyUI 外还有第二条出图通路：直接调 OpenRouter 的在线生图 API，不用自建 workflow、不用排队。
 
 ```env
-OP_IMAGE_API_KEY=sk-or-v1-******      # 不配则回退 LLM_API_KEY（同一家 OpenRouter）
+OP_API_KEY=sk-or-v1-******            # OpenRouter 凭据（生图/视频/语音/音乐/GIF 共用；不回退 LLM_API_KEY）
+OP_BASE_URL=https://openrouter.ai/api/v1
 OP_IMAGE_MODEL=meta/muse-image        # 默认模型
 OP_IMAGE_TIMEOUT=300                 # 秒，可选
 ```
 
-- 写 `.env`，或在网页「设置 → OpenRouter 生图」填模型 / Key（DB 设置优先于环境变量）。Key 读接口永远掩码，留空 = 用环境变量。
+- 写 `.env`，或在网页「设置 → OpenRouter 凭据」填 Base URL / Key、在「OpenRouter 生图」填模型（DB 设置优先于环境变量）。Key 读接口永远掩码，留空 = 用环境变量。OpenRouter 凭据（`OP_BASE_URL` / `OP_API_KEY`，旧名 `OP_IMAGE_API_KEY`）是生图/视频/语音/音乐/GIF 共用的一套，与 LLM 的 `LLM_*` **完全分开、互不回退**。
 - 网页「预设页 → ① 生图设置」切到 OpenRouter：画幅比例、分辨率/质量档位按当前模型的能力动态显示（模型不支持就整个不显示，避免给出选了也不生效的选项）；参考图取第 ① 步选的那几张，有参考图 = 图片编辑（`i2i` 组），无参考图 = 文生图（`t2i` 组）。第 ③ 步「推送生图」按这里的选择走 OpenRouter 通路。
 - 网页「主体档案 → 档案图片」每个槽位卡片上有「用 OpenRouter 生成」按钮：跟 ComfyUI 的「生成」按钮并列，两条通路互不影响，槽位状态机和落盘位置完全一样（`data/subjects/{id}/{kind}.{ext}`）。两步流程也一致——先就绪「人物半身像＋三视图」，其余 4 种以它为参考图。槽位徽章会标出这张图是哪个后端出的（已生成（OpenRouter））。
 - 模型清单在 `data/openrouter/api-response.json`（可点设置页「拉取模型清单」强制刷新）。**清单是参数能力的唯一标准**——每个模型的 `supported_parameters` 决定它能用哪些参数、用哪些枚举值。面板按它生成可选项。
@@ -96,7 +97,7 @@ LLM_API_KEY=sk-or-v1-******
 LLM_MODEL=deepseek/deepseek-v4.1-flash
 ```
 
-- 写 `.env`（不进 git，`.env.example` 是模板），或直接在网页「设置」页填 Base URL / 模型 / Key——DB 设置优先于环境变量，改后重启生效。
+- 写 `.env`（不进 git，`.env.example` 是模板），或直接在网页「设置 → LLM」页填 Base URL / 模型 / Key——DB 设置优先于环境变量，改后重启生效。`LLM_*` 与 OpenRouter 凭据（`OP_*`）互不共用：LLM 可接任意 OpenAI 兼容供应商（如 Ollama Cloud），OpenRouter 通路只认 `OP_API_KEY` / 设置页「OpenRouter 凭据」。
 - LLM 都要求返回 JSON：优先发 `json_schema`（strict 结构化输出），供应商不支持时自动降级 `json_object`；改写输出不设 max_tokens，截断时自动抢救已完整条目并对缺失条目缩批补调。
 
 ### 提示词语言（LLM 优化模式）

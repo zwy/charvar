@@ -303,17 +303,24 @@ def test_403_without_policy_keyword_is_auth_error():
 # ---------- 配置解析 ----------
 
 
-def test_resolve_api_key_falls_back_to_llm_key(monkeypatch):
-    """key 链：显式 > OP_API_KEY > OP_IMAGE_API_KEY（旧） > LLM_API_KEY（旧回退）。"""
+def test_resolve_api_key_does_not_fall_back_to_llm_key(monkeypatch):
+    """key 链：显式 > OP_API_KEY > OP_IMAGE_API_KEY（旧）；LLM_API_KEY 是 LLM 通路的 key，不借用。"""
     monkeypatch.delenv("OP_API_KEY", raising=False)
     monkeypatch.delenv("OP_IMAGE_API_KEY", raising=False)
     monkeypatch.setenv("LLM_API_KEY", "sk-llm")
-    assert openrouter_image.resolve_api_key() == "sk-llm"
+    assert openrouter_image.resolve_api_key() == ""
     monkeypatch.setenv("OP_IMAGE_API_KEY", "sk-or")
     assert openrouter_image.resolve_api_key() == "sk-or"
     monkeypatch.setenv("OP_API_KEY", "sk-op")
     assert openrouter_image.resolve_api_key() == "sk-op"
     assert openrouter_image.resolve_api_key("sk-explicit") == "sk-explicit"
+
+
+def test_resolve_base_url_ignores_llm_base_url(monkeypatch):
+    """base_url 链只认 OP_BASE_URL；LLM_BASE_URL 是 LLM 通路的，不借用。"""
+    monkeypatch.delenv("OP_BASE_URL", raising=False)
+    monkeypatch.setenv("LLM_BASE_URL", "https://llm.example.com/v1")
+    assert openrouter_image.resolve_base_url() == "https://openrouter.ai/api/v1"
 
 
 def test_resolve_base_url(monkeypatch):

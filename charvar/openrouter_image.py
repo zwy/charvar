@@ -143,12 +143,14 @@ def _env(name: str, default: str = "") -> str:
 
 
 def resolve_api_key(api_key: str | None = None) -> str:
-    """生效的 API Key：显式传入 > ``OP_API_KEY`` > 旧的 ``OP_IMAGE_API_KEY`` > ``LLM_API_KEY``。
+    """生效的 API Key：显式传入 > ``OP_API_KEY`` > 旧的 ``OP_IMAGE_API_KEY``。
 
-    ``OP_API_KEY`` 是生图/视频/语音共用的 OpenRouter key（2026-11 起）；
-    旧名与 LLM key 保留为回退，存量 .env 不用立刻改。
+    ``OP_API_KEY`` 是生图/视频/语音/音乐/GIF 共用的 OpenRouter key；
+    ``OP_IMAGE_API_KEY`` 是 OpenRouter 家族的旧名，保留为回退。
+    **不回退 ``LLM_API_KEY``**：LLM 文本/视觉通路与 OpenRouter 凭据是两套独立配置
+    （LLM 可能接别家供应商，如 Ollama Cloud），两边互相混用会把 key 发错供应商。
     """
-    for candidate in (api_key, _env("OP_API_KEY"), _env("OP_IMAGE_API_KEY"), _env("LLM_API_KEY")):
+    for candidate in (api_key, _env("OP_API_KEY"), _env("OP_IMAGE_API_KEY")):
         if candidate and str(candidate).strip():
             return str(candidate).strip()
     return ""
@@ -948,7 +950,7 @@ def generate_image(
         prompt: 图片提示词（必填）。
         width / height: 输出像素尺寸（必填），拼成 ``size`` 参数。
         model: 模型 slug；缺省用 ``OP_IMAGE_MODEL``。
-        api_key: OpenRouter API key；缺省 ``OP_API_KEY`` / ``OP_IMAGE_API_KEY`` / ``LLM_API_KEY``。
+        api_key: OpenRouter API key；缺省 ``OP_API_KEY`` / ``OP_IMAGE_API_KEY``（旧名）。
         base_url: API 基址；缺省 ``OP_BASE_URL`` / openrouter.ai/api/v1。
         seed: 采样种子（provider 不保证确定性，只是尽量可复现）。
         reference_paths: 本地参考图（按顺序对应提示词里的 the first/second… reference image）。
@@ -971,7 +973,7 @@ def generate_image(
     key = resolve_api_key(api_key)
     if not key:
         raise OpenRouterParamError(
-            "缺少 OpenRouter API Key：请设置 OP_API_KEY（或在「设置」页 / 旧环境变量 OP_IMAGE_API_KEY、LLM_API_KEY 配）"
+            "缺少 OpenRouter API Key：请在「设置」页配置 OpenRouter 凭据，或设环境变量 OP_API_KEY（旧名 OP_IMAGE_API_KEY）"
         )
 
     caps = model_capabilities(model_id)
@@ -1242,7 +1244,7 @@ def generate_gif(
     key = resolve_api_key(api_key)
     if not key:
         raise OpenRouterParamError(
-            "缺少 OpenRouter API Key：请设置 OP_API_KEY（或在「设置」页 / 旧环境变量 OP_IMAGE_API_KEY、LLM_API_KEY 配）"
+            "缺少 OpenRouter API Key：请在「设置」页配置 OpenRouter 凭据，或设环境变量 OP_API_KEY（旧名 OP_IMAGE_API_KEY）"
         )
     caps = model_capabilities(model)
     body = build_gif_body(

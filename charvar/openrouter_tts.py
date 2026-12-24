@@ -110,7 +110,7 @@ def resolve_model(model: str | None = None) -> str:
 
 
 def resolve_api_key(api_key: str | None = None) -> str:
-    """API key 与生图/视频同链路(同一家 OpenRouter):显式 > OP_API_KEY > OP_IMAGE_API_KEY(旧) > LLM_API_KEY(旧回退)。"""
+    """API key 与生图/视频/音乐共用同一套 OpenRouter 凭据:显式 > OP_API_KEY > OP_IMAGE_API_KEY(旧)。不回退 LLM_API_KEY。"""
     return openrouter_image.resolve_api_key(api_key)
 
 
@@ -530,7 +530,7 @@ def generate(
             枚举为空的模型原样不发送,由 provider 裁决。
         response_format: mp3/pcm;空 = 探测缓存 > 静态表 > 不发(API 默认 pcm),
             被拒时按 provider 话术换值重试并记档。
-        api_key: OpenRouter key;缺省 ``OP_API_KEY`` / ``OP_IMAGE_API_KEY`` / ``LLM_API_KEY``。
+        api_key: OpenRouter key;缺省 ``OP_API_KEY`` / ``OP_IMAGE_API_KEY``(旧名)。
         base_url: API 基址;缺省 ``OP_BASE_URL`` / openrouter.ai/api/v1。
         timeout_s: HTTP 超时(秒);缺省 ``OP_TTS_TIMEOUT`` 或 300。
 
@@ -546,7 +546,7 @@ def generate(
     key = resolve_api_key(api_key)
     if not key:
         raise OpenRouterTtsParamError(
-            "缺少 OpenRouter API Key:请设置 OP_API_KEY,或在「设置」页 / 旧环境变量 OP_IMAGE_API_KEY、LLM_API_KEY 配"
+            "缺少 OpenRouter API Key:请在「设置」页配置 OpenRouter 凭据,或设环境变量 OP_API_KEY(旧名 OP_IMAGE_API_KEY)"
         )
 
     entry = speech_model_entry(model_id)

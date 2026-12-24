@@ -46,7 +46,7 @@
 | `--out` / `-o` | path | — | 另外落一份到这个路径 |
 | `--json` | flag | — | 结果以 JSON 输出 |
 
-API Key 取值顺序：显式参数 > 设置页 > `OP_IMAGE_API_KEY` > `LLM_API_KEY`。
+API Key 取值顺序：显式参数 > 设置页「OpenRouter 凭据」> `OP_API_KEY` > `OP_IMAGE_API_KEY`（旧名）。**不回退 `LLM_API_KEY`**（LLM 与 OpenRouter 凭据分开）。
 画幅走显式像素 `size`（provider 的 `aspect_ratio` 枚举不含 21:9）。
 
 **透明背景（无背景贴纸）**：
@@ -525,7 +525,7 @@ GIF 同样**不落 runs 表**；暂存参考图在 `_refs/`。
 |---|---|
 | `COMFYUI_HOST` / `COMFYUI_PORT` | ComfyUI 地址（默认 `127.0.0.1:8188`） |
 | `COMFYUI_WORKFLOWS_DIR` | workflow + mapping 成对文件目录（默认 `data/workflows`） |
-| `OP_IMAGE_API_KEY` / `LLM_API_KEY` | OpenRouter key |
+| `OP_API_KEY` / `OP_BASE_URL` | OpenRouter 凭据（生图/视频/语音/音乐/GIF 共用一套；旧名 `OP_IMAGE_API_KEY`；不回退 `LLM_API_KEY`） |
 | `OP_IMAGE_T2I_MODEL` | 文生图默认模型（默认 `meta/muse-image`） |
 | `OP_IMAGE_T2I_RESOLUTION` / `OP_IMAGE_T2I_QUALITY` | 文生图分辨率/质量默认（模型声明枚举时才发送） |
 | `OP_IMAGE_I2I_MODEL` / `OP_IMAGE_I2I_RESOLUTION` / `OP_IMAGE_I2I_QUALITY` | 图片编辑（带参考图）默认模型 / 分辨率 / 质量 |
@@ -541,7 +541,7 @@ GIF 同样**不落 runs 表**；暂存参考图在 `_refs/`。
 | `DREAMINA_POLL` | 即梦提交后 CLI 内首轮等待秒数（默认 60） |
 | `DREAMINA_CLI` | 覆盖 dreamina 可执行文件路径（默认 PATH 或 `~/.local/bin/dreamina`） |
 | `CHARVAR_DATA_DIR` | 数据目录（默认仓库 `data/`） |
-| `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | subject derive / verify 的 LLM（也可在网页设置页配置） |
+| `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | LLM 文本/视觉通路（改写、derive/verify、extract、classify 等；也可在网页设置页配置；与 OpenRouter 凭据分开，互不回退） |
 
 ## charvar subject add〈YAML 档案 → 入库（档案＋模板）〉
 
