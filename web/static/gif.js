@@ -5,7 +5,7 @@
    spec 解析与 /videos 同一套（staged/run_id/subject/pose/face/costume 六种来源，
    role 被忽略 —— GIF 没有锚定句）。 */
 
-const GIF_RECENT_PAGE_SIZE = 24;
+const GIF_RECENT_PAGE_SIZE = 30;
 
 const gifState = {
   catalog: null,

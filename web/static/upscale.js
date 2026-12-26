@@ -373,7 +373,7 @@ function renderUpsResult(s) {
 
 /* ---------- 最近生成（分页，同 video.js 的分页器用法） ---------- */
 
-const UPS_RECENT_PAGE_SIZE = 24;
+const UPS_RECENT_PAGE_SIZE = 30;
 const upsRecentState = { page: 0, seq: 0 };
 
 async function loadUpsRecent(page = upsRecentState.page) {

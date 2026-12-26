@@ -153,7 +153,7 @@ $("#tts-model").addEventListener("change", applyTtsEnums);
 /* ---------- 最近生成 ---------- */
 
 /* ---------- 最近生成（分页） ---------- */
-const TTS_RECENT_PAGE_SIZE = 24;
+const TTS_RECENT_PAGE_SIZE = 30;
 const ttsRecentState = { page: 0, seq: 0 };
 
 async function loadTtsRecent(page = ttsRecentState.page) {

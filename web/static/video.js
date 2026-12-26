@@ -1238,7 +1238,7 @@ function renderVideoResult(s) {
 /* ---------- 最近生成 ---------- */
 
 /* ---------- 最近生成（分页） ---------- */
-const VIDEO_RECENT_PAGE_SIZE = 24;
+const VIDEO_RECENT_PAGE_SIZE = 30;
 const videoRecentState = { page: 0, seq: 0 };
 
 async function loadVideoRecent(page = videoRecentState.page) {

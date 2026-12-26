@@ -524,7 +524,7 @@ async function downloadAdhocRecentWebp(rec) {
 }
 
 /* ---------- 最近生成（分页 + 搜索 / 供应商筛选） ---------- */
-const ADHOC_RECENT_PAGE_SIZE = 24;
+const ADHOC_RECENT_PAGE_SIZE = 30;
 const adhocRecentState = { page: 0, seq: 0, q: "", backend: "", fav: false, hideFailed: false };
 let adhocRecentSearchTimer = null;
 

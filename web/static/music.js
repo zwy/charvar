@@ -100,7 +100,7 @@ function renderMusicResult(s) {
 }
 
 /* ---------- 最近生成（分页） ---------- */
-const MUSIC_RECENT_PAGE_SIZE = 24;
+const MUSIC_RECENT_PAGE_SIZE = 30;
 const musicRecentState = { page: 0, seq: 0 };
 
 async function loadMusicRecent(page = musicRecentState.page) {
