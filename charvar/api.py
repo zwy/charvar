@@ -2220,8 +2220,9 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
         q: str = Query("", description="搜索词（空白分词 AND；匹配提示词/run_id/日期/seed/模型/供应商…）"),
         backend: str = Query("", description="按供应商筛（comfyui / openrouter / dreamina；空=全部）"),
         favorite: bool = Query(False, description="只看已收藏"),
+        exclude_failed: bool = Query(False, description="隐藏失败记录（status=error）"),
     ) -> list[dict[str, Any]]:
-        """最近的 图片记录（读 manifest.json；不落 runs 表），支持搜索/供应商/收藏筛选。
+        """最近的 图片记录（读 manifest.json；不落 runs 表），支持搜索/供应商/收藏/隐藏失败筛选。
 
         列表本体保持裸数组（老调用方不受影响）；总数走 X-Total-Count 响应头（过滤后），给「最近生成」翻页。
         记录带 favorited（adhoc_favorites 用户层表）。
@@ -2230,11 +2231,13 @@ def build_app(static_dir: Path | None = None, db_path=None) -> FastAPI:
             favorites = adhoc_service.favorite_run_ids(conn)
         response.headers["X-Total-Count"] = str(
             adhoc_service.count_recent(
-                q=q, backend=backend, favorite_only=favorite, favorites=favorites
+                q=q, backend=backend, favorite_only=favorite,
+                exclude_failed=exclude_failed, favorites=favorites,
             )
         )
         return adhoc_service.list_recent(
-            limit, offset, q=q, backend=backend, favorite_only=favorite, favorites=favorites
+            limit, offset, q=q, backend=backend, favorite_only=favorite,
+            exclude_failed=exclude_failed, favorites=favorites,
         )
 
     @app.get("/adhoc/{run_id}/image")

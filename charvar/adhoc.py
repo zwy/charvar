@@ -359,12 +359,14 @@ def _filter_recent(
     backend: str = "",
     *,
     favorite_only: bool = False,
+    exclude_failed: bool = False,
     favorites: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     """按 backend（精确）、收藏筛选与 q（空白分词、全部 AND 子串命中，大小写不敏感）过滤。
 
     与前端 core.js 的 matchesQuery 同一语义；q 匹配提示词、负向提示词、run_id、
     日期、画幅/分辨率、seed、模型、供应商（含「即梦」别名）。
+    exclude_failed=True 时跳过失败记录（status=error）；已入队未出图的保留。
     favorites 是已收藏 run_id 集合（来自 adhoc_favorites）；每条记录带 favorited。
     """
     tokens = str(q or "").lower().split()
@@ -375,6 +377,8 @@ def _filter_recent(
         if backend and record["backend"].lower() != backend:
             continue
         if favorite_only and record["run_id"] not in favs:
+            continue
+        if exclude_failed and record["status"] == "error":
             continue
         if tokens and not all(tok in haystack for tok in tokens):
             continue
@@ -389,10 +393,14 @@ def count_recent(
     backend: str = "",
     *,
     favorite_only: bool = False,
+    exclude_failed: bool = False,
     favorites: set[str] | None = None,
 ) -> int:
-    """「最近生成」总数（可带 q/backend/favorite_only 过滤；与 list_recent 同一口径）。"""
-    return len(_filter_recent(q, backend, favorite_only=favorite_only, favorites=favorites))
+    """「最近生成」总数（可带 q/backend/favorite_only/exclude_failed 过滤；与 list_recent 同一口径）。"""
+    return len(_filter_recent(
+        q, backend, favorite_only=favorite_only,
+        exclude_failed=exclude_failed, favorites=favorites,
+    ))
 
 
 def list_recent(
@@ -402,16 +410,18 @@ def list_recent(
     backend: str = "",
     *,
     favorite_only: bool = False,
+    exclude_failed: bool = False,
     favorites: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     """最近的 生图记录（读 manifest.json，按时间倒序）。
 
     manifest 是唯一留痕（不落 runs 表），所以这里扫目录（带缓存，见 _recent_entries）；
-    q/backend/favorite_only 过滤在分页之前，offset 是过滤后结果的翻页起点。
+    q/backend/favorite_only/exclude_failed 过滤在分页之前，offset 是过滤后结果的翻页起点。
     返回新 dict，调用方改了不会污染缓存。
     """
     records = _filter_recent(
-        q, backend, favorite_only=favorite_only, favorites=favorites
+        q, backend, favorite_only=favorite_only,
+        exclude_failed=exclude_failed, favorites=favorites,
     )
     start = max(0, int(offset))
     return records[start : start + max(1, int(limit))]

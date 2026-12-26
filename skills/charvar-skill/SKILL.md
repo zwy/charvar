@@ -1,12 +1,12 @@
 ---
 name: charvar-skill
-description: Generate images/videos/audio with the charvar project's ComfyUI, OpenRouter, or Dreamina backends. Use when the user asks "用 comfyui 生图", "用 openrouter 生图", "用即梦生图", "charvar 帮我出图", "generate an image with comfyui" or wants media via the charvar CLI; short videos ("charvar 帮我出段视频", "用 openrouter 生视频", "用即梦生视频"), upscaling ("帮我把这段视频放大", "把这张图片放大到 2K/4K"), OpenRouter TTS ("charvar 帮我出语音"), Lyria music ("charvar 帮我出音乐", "generate music"), animated GIFs ("charvar 帮我出个 GIF", "生一张动图", "generate an animated gif"), subject-profile tasks ("导入角色档案", "从模板生成主体档案", charvar subject CLI), slot prompts without a profile via "charvar subject prompt" ("起草主体图提示词", "帮我起草设定图提示词"), extracting a prompt card from post text ("从帖子提取提示词卡片", "extract prompt card"), reversing prompts from images without one via `charvar extract --image` ("图片反推提示词", "图没有提示词"), post classification via `charvar classify` ("帖子分类"), and four/six-view character sheet prompts from kp/raw prompts via `charvar subject sheet` ("生成角色设定图提示词", "四视图提示词", "六视图提示词").
+description: Generate images/videos/audio with charvar's ComfyUI, OpenRouter, or Dreamina backends: "用 comfyui 生图", "用 openrouter 生图", "用即梦生图", "charvar 帮我出图"; short videos, upscaling (2K/4K), OpenRouter TTS, Lyria music, animated GIF; subject profile / subject prompt / subject sheet (四/六视图); extract prompt cards from text or reverse from images via `charvar extract --image` ("图片反推提示词"); classify posts (`charvar classify`); apply prompt-writing standards via `charvar prompt apply-standard` ("按标准改写提示词", "应用标准", "把胸部改成 L3"); polish reference-edit instructions via `charvar polish`; costume convert.
 ---
 
 # charvar 生图
 
-版本：1.26.0  
-更新：2026-12-24
+版本：1.27.0  
+更新：2026-12-26
 
 通过 charvar 项目的 CLI 出图。三条后端：**comfyui**（本机/局域网 ComfyUI）、
 **openrouter**（OpenRouter 在线生图）和 **dreamina**（即梦官方画布 CLI `dreamina-canvas`，消耗即梦积分）。
@@ -19,14 +19,7 @@ description: Generate images/videos/audio with the charvar project's ComfyUI, Op
 
 ## 前置
 
-CLI 由 `scripts/install_cli.sh` 装到 `~/.local/bin/charvar`。
-
-**用绝对路径 `~/.local/bin/charvar` 调，别用裸 `charvar`** —— 不同 agent 的 shell
-未必把 `~/.local/bin` 加进 PATH（Claude Desktop 聊天面就不一定）。命令找不到时先跑：
-
-```bash
-/path/to/charvar/scripts/install_cli.sh
-```
+CLI 由 `scripts/install_cli.sh` 装到 `~/.local/bin/charvar`；**用绝对路径 `~/.local/bin/charvar` 调，别用裸 `charvar`**（不同 agent 的 PATH 未必含 `~/.local/bin`）；命令找不到先跑 `/path/to/charvar/scripts/install_cli.sh`。
 
 ## 用法
 
@@ -273,6 +266,13 @@ stdout 打印分类 JSON（pretty、中文）：
 不落 DB —— 当前调用方是 hot-engine 的 `x-post/tools/classify_post.py`（写 `post_analysis` 表）。
 字段枚举、校验规则与下游画幅推荐见 `references/cli.md` 与仓库 `docs/帖子分类.md`。
 
+## 提示词加工：按标准改写 / 润色编辑指令（prompt apply-standard / polish）
+
+两条给 x-post 用的纯 LLM 文本通路（JSON 进、JSON 出，不落 DB，`--model` 覆盖 LLM；字段/校验细则见 `references/cli.md` 与仓库 `docs/提示词标准与润色.md`）：
+
+- `~/.local/bin/charvar prompt apply-standard payload.json`（或 stdin）：原 kp + 1~N 条标准（每条 `{code, dimension, level, scope, title, template, instruction, negative}`，同一维度只出一条，可同时改胸部 L3 + 臀部 L5）+ `requirement` / `target_model` → LLM 只改指定维度、其余逐字保留，输出 `{prompt, summary, changes}`；调用方 `x-post/tools/standard_apply.py`。
+- `~/.local/bin/charvar polish payload.json`（或 stdin）：`{prompt, op_label, base_label, refs}` 的底图 + 参考图编辑指令 → 更清楚可执行的一段中文指令（图号引用原样保留、设定图参考不照搬排版），输出 `{prompt}`；调用方 `x-post/tools/mix_prompt.py --llm`。
+
 ## 主体档案：从模板导入（subject derive / add / verify）
 
 手里只有「角色全场景通用提示词模板」.md、要建主体档案时：
@@ -429,12 +429,8 @@ LLM 保留身份/服装/配饰/画风事实（人设相关的墨镜/头盔等一
 - 一次只出一张图。要多张就跑多次（换 seed）。
 - 参考图会被压到长边 1536 / JPEG q88 —— 这是项目统一规格，不用自己压。
 - 列 OpenRouter 可用模型：`charvar image models`。
-- 即梦的前置：本机装好官方 CLI 并登录过 —— `dreamina -h` 能跑、`dreamina user_credit`
-  能返回积分就算就绪；没登录时先让用户手动跑 `dreamina login`（CLI 打印的授权 URL
-  建议用户手动在浏览器打开完成授权）。
-- 即梦提示词有硬上限：**text2image 1592 字符、image2image（带参考图）1992 字符**。
-  charvar 在提交前就拦（超了不会白扣即梦积分）；上游硬上限是 1600 / 2000，
-  charvar 留了 8 字符余量防字节／码点计数口径差异 —— **按 1592 / 1992 写，别按 1600 / 2000**。
+- 即梦的前置：本机装好官方画布 CLI 并已 `dreamina-canvas auth login`（没登录先让用户手动跑；`dreamina-canvas auth account` 可查积分）。
+- 即梦提示词上限按模型（seedream 4.x=2000、5.x/智能图片=5000、美学 V8.2=1024）；charvar `validate_prompt` 提交前拦，超了不会白扣即梦积分。
 
 ## 排错
 
@@ -443,7 +439,7 @@ LLM 保留身份/服装/配饰/画风事实（人设相关的墨镜/头盔等一
 | `charvar: command not found` | 用绝对路径 `~/.local/bin/charvar`；还不行就跑 `scripts/install_cli.sh` |
 | ComfyUI 连不上 | 检查 `COMFYUI_HOST` / `COMFYUI_PORT`（`.env`）与 ComfyUI 是否在跑 |
 | OpenRouter 报 key 缺失 | 设 `OP_API_KEY`（或旧名 `OP_IMAGE_API_KEY`），或在设置页「OpenRouter 凭据」填；不回退 `LLM_API_KEY` |
-| 即梦报登录态无效 | 让用户手动跑 `dreamina login`（授权 URL 手动在浏览器打开），别由 agent 代登 |
+| 即梦报登录态无效 | 让用户手动跑 `dreamina-canvas auth login`（授权 URL 手动在浏览器打开），别由 agent 代登 |
 | 即梦报找不到 dreamina-canvas CLI | 跑 `curl -fsSL https://jimeng.jianying.com/canvas-cli/install.sh \| bash` 安装，或设 `DREAMINA_CLI` 指向可执行文件 |
 | 即梦报提示词超限 | 画布生图按模型限长（2000/5000/1024，见 `charvar image dreamina --help`），先压缩提示词 |
 | 参考图超 4 张 | ComfyUI edit workflow 只有 4 个参考图槽位 |
@@ -451,6 +447,7 @@ LLM 保留身份/服装/配饰/画风事实（人设相关的墨镜/头盔等一
 
 ## 版本记录
 
+1.27.0（2026-12-26）：新增 `charvar prompt apply-standard`（提示词按标准改写）：原 kp + 1~N 条标准（每条含 dimension/level/template/instruction/negative，同一维度只出一条）+ requirement → LLM 只改写指定维度、其余逐字保留，输出 `{prompt, summary, changes}`；支持同时改多个维度（如胸部 L3 + 臀部 L5）。另新增 `charvar polish`：底图 + 参考图编辑指令 → 更清楚可执行的一段中文指令（图号引用原样保留）。两者都不落库，调用方是 x-post（`standard_apply.py` / `mix_prompt.py --llm`）。
 1.26.0（2026-12-24）：LLM 与 OpenRouter 凭据彻底分开：`LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` 只服务文本/视觉 LLM 通路；OpenRouter（生图/视频/语音/音乐/GIF）共用一套 `OP_API_KEY` / `OP_BASE_URL`（旧名 `OP_IMAGE_API_KEY` 保留为别名），**不再回退 `LLM_API_KEY`**；设置页拆卡并修复保存设置时 openrouter key 被 LLM key 覆盖的 bug。细则 README.md。
 1.25.0（2026-12-24）：`charvar extract --image` 支持可重复多张（**≤4 张**）：同一对象的不同角度/局部细节一起反推，合并成一条完整提示词（重复细节只写一次、各图独有细节都写进去，不逐张描述、不写拼图布局、不把张数写进提示词）；超过 4 张 exit 1。细则 docs/提示词提取.md。
 1.24.0（2026-12-23）：新增 `charvar costume convert <提示词> --display ghost|flat_lay|mannequin --image <服装图>`：服装原图 + 该图提示词 → 幽灵/平铺/人台制图提示词（只输出英文单段 t2i 提示词，不落 DB/runs；原图视觉事实优先、提示词补细节、冲突以原图为准；平铺按 `Flat lay clothing product photography...` 规范结构、幽灵按 `Ghost mannequin product photography...` 头锚与无头无身边界句、人台按自建库 ref_prompt 写法；含头锚/边界句/滤镜词/中文软告警）。细则 docs/服饰库.md。

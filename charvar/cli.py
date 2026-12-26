@@ -66,6 +66,8 @@ face_app = typer.Typer(help="人脸库（face-db-01 AI 架构虚构人物参考�
 app.add_typer(face_app, name="face")
 knowledge_app = typer.Typer(help="知识库：外部内容/笔记存档 + LLM 整理（X / GitHub / 手动）", no_args_is_help=True)
 app.add_typer(knowledge_app, name="knowledge")
+prompt_app = typer.Typer(help="提示词加工：按标准改写（多条标准可同时应用）", no_args_is_help=True)
+app.add_typer(prompt_app, name="prompt")
 
 
 def _die(message: str) -> None:
@@ -1149,7 +1151,33 @@ def extract_cmd(
     typer.echo(json.dumps(card, ensure_ascii=False, indent=2))
 
 
-# ---------- classify（帖子/提示词结构化分类，x-post 用） ----------
+# ---------- classify / polish / prompt apply-standard（JSON 入参的 LLM 文本通路） ----------
+
+def _read_json_object(
+    payload_file: Optional[str], *, tty_hint: str, expect_hint: str, require_prompt: bool = False,
+) -> dict:
+    """JSON 对象入参（文件路径 / - 或缺省读 stdin）；不合法直接 _die（exit 1）。"""
+    if payload_file not in (None, "-"):
+        try:
+            raw_text = Path(payload_file).read_text(encoding="utf-8")
+        except OSError as exc:
+            _die(f"读不到输入文件：{exc}")
+    elif sys.stdin.isatty():
+        _die(f"{tty_hint}：传 JSON 文件路径或从 stdin 喂入")
+    else:
+        raw_text = sys.stdin.read()
+    if not raw_text.strip():
+        _die("输入为空")
+    try:
+        payload = json.loads(raw_text)
+    except json.JSONDecodeError as exc:
+        _die(f"输入不是合法 JSON：{exc}")
+    if not isinstance(payload, dict):
+        _die(f"输入 JSON 必须是对象（{expect_hint}）")
+    if require_prompt and not str(payload.get("prompt") or "").strip():
+        _die(f"输入 JSON 必须带 prompt 字段（{expect_hint}）")
+    return payload
+
 
 @app.command("classify")
 def classify_cmd(
@@ -1162,26 +1190,79 @@ def classify_cmd(
     from charvar import post_classify
     from charvar import settings_service
 
-    if payload_file not in (None, "-"):
-        raw_text = Path(payload_file).read_text(encoding="utf-8")
-    elif sys.stdin.isatty():
-        _die("要分类的输入：传 JSON 文件路径或从 stdin 喂入")
-    else:
-        raw_text = sys.stdin.read()
-    if not raw_text.strip():
-        _die("输入为空")
-    try:
-        payload = json.loads(raw_text)
-    except json.JSONDecodeError as exc:
-        _die(f"输入不是合法 JSON：{exc}")
-    if not isinstance(payload, dict):
-        _die("输入 JSON 必须是对象（text/raw_prompt/keypoints_prompt/hints）")
+    payload = _read_json_object(
+        payload_file,
+        tty_hint="要分类的输入",
+        expect_hint="text/raw_prompt/keypoints_prompt/hints",
+    )
     with storage.connect() as conn:
         config = settings_service.llm_overrides(conn)
     try:
         result = post_classify.classify_post(payload=payload, config=config)
     except llm_service.LLMError as exc:
         _die(f"LLM 调用失败：{exc}")
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+# ---------- polish（参考图编辑指令润色，x-post MIX 用） ----------
+
+@app.command("polish")
+def polish_cmd(
+    payload_file: Optional[str] = typer.Argument(
+        None, help="JSON 文件（prompt/op/op_label/base_label/refs）；缺省或 - 读 stdin",
+    ),
+    model: Optional[str] = typer.Option(None, "--model", help="LLM 模型覆盖"),
+) -> None:
+    """润色参考图编辑指令：底图 + 参考图的编辑出图指令 → 更清楚、更可执行（保留全部图号引用）。"""
+    from charvar import llm as llm_service
+    from charvar import prompt_polish
+    from charvar import settings_service
+
+    payload = _read_json_object(
+        payload_file,
+        tty_hint="要润色的编辑指令 JSON（charvar polish <payload.json>）",
+        expect_hint="要润色的编辑指令",
+        require_prompt=True,
+    )
+    with storage.connect() as conn:
+        config = settings_service.llm_overrides(conn)
+    try:
+        result = prompt_polish.polish(payload, model=model, config=config)
+    except llm_service.LLMError as exc:
+        _die(f"LLM 调用失败：{exc}")
+    except ValueError as exc:
+        _die(f"润色失败：{exc}")
+    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+# ---------- prompt apply-standard（按标准改写提示词，x-post 标准模块用） ----------
+
+@prompt_app.command("apply-standard")
+def prompt_apply_standard_cmd(
+    payload_file: Optional[str] = typer.Argument(
+        None, help="JSON 文件（prompt / standards / requirement / target_model）；缺省或 - 读 stdin",
+    ),
+    model: Optional[str] = typer.Option(None, "--model", help="LLM 模型覆盖"),
+) -> None:
+    """按 1~N 条标准改写提示词（原提示词 + 标准 + 要求 → 新版提示词）。"""
+    from charvar import llm as llm_service
+    from charvar import prompt_standard
+    from charvar import settings_service
+
+    payload = _read_json_object(
+        payload_file,
+        tty_hint="要按标准改写的 JSON（charvar prompt apply-standard <payload.json>）",
+        expect_hint="原提示词",
+        require_prompt=True,
+    )
+    with storage.connect() as conn:
+        config = settings_service.llm_overrides(conn)
+    try:
+        result = prompt_standard.apply_standard(payload, model=model, config=config)
+    except llm_service.LLMError as exc:
+        _die(f"LLM 调用失败：{exc}")
+    except ValueError as exc:
+        _die(f"改写失败：{exc}")
     typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
 
 

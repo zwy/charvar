@@ -525,11 +525,11 @@ async function downloadAdhocRecentWebp(rec) {
 
 /* ---------- 最近生成（分页 + 搜索 / 供应商筛选） ---------- */
 const ADHOC_RECENT_PAGE_SIZE = 24;
-const adhocRecentState = { page: 0, seq: 0, q: "", backend: "", fav: false };
+const adhocRecentState = { page: 0, seq: 0, q: "", backend: "", fav: false, hideFailed: false };
 let adhocRecentSearchTimer = null;
 
 function adhocRecentFiltered() {
-  return !!(adhocRecentState.q || adhocRecentState.backend || adhocRecentState.fav);
+  return !!(adhocRecentState.q || adhocRecentState.backend || adhocRecentState.fav || adhocRecentState.hideFailed);
 }
 
 /* 筛选行右侧计数 + 「清除筛选」显隐（只在有筛选时出现） */
@@ -549,15 +549,25 @@ function syncAdhocRecentFav() {
   btn.setAttribute("aria-pressed", adhocRecentState.fav ? "true" : "false");
 }
 
+/* 「隐藏失败」开关的 active / aria-pressed 同步（单键 segmented） */
+function syncAdhocRecentHideFailed() {
+  const btn = $("#adhoc-recent-hide-failed .seg");
+  if (!btn) return;
+  btn.classList.toggle("active", adhocRecentState.hideFailed);
+  btn.setAttribute("aria-pressed", adhocRecentState.hideFailed ? "true" : "false");
+}
+
 function resetAdhocRecentFilters() {
   clearTimeout(adhocRecentSearchTimer);
   adhocRecentState.q = "";
   adhocRecentState.backend = "";
   adhocRecentState.fav = false;
+  adhocRecentState.hideFailed = false;
   const input = $("#adhoc-recent-q");
   if (input) input.value = "";
   adhocSegToggle("#adhoc-recent-backend", "backend", "");
   syncAdhocRecentFav();
+  syncAdhocRecentHideFailed();
 }
 
 async function loadAdhocRecent(page = adhocRecentState.page) {
@@ -573,6 +583,7 @@ async function loadAdhocRecent(page = adhocRecentState.page) {
     if (adhocRecentState.q) params.set("q", adhocRecentState.q);
     if (adhocRecentState.backend) params.set("backend", adhocRecentState.backend);
     if (adhocRecentState.fav) params.set("favorite", "1");
+    if (adhocRecentState.hideFailed) params.set("exclude_failed", "1");
     const { items, total } = await apiPaged(`/adhoc?${params.toString()}`);
     if (seq !== adhocRecentState.seq) return;
     updateAdhocRecentFilterUI(total);
@@ -755,6 +766,11 @@ $("#btn-adhoc-recent-clear").addEventListener("click", () => {
 $("#adhoc-recent-fav .seg").addEventListener("click", () => {
   adhocRecentState.fav = !adhocRecentState.fav;
   syncAdhocRecentFav();
+  loadAdhocRecent(0);
+});
+$("#adhoc-recent-hide-failed .seg").addEventListener("click", () => {
+  adhocRecentState.hideFailed = !adhocRecentState.hideFailed;
+  syncAdhocRecentHideFailed();
   loadAdhocRecent(0);
 });
 

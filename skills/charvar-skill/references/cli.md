@@ -697,3 +697,66 @@ LLM 一次起草一个槽位的图片提示词：character_sheet / headshot / po
 
 目标文件已存在要 `--overwrite`；没有模板时只导出 YAML 并警告。DB 是运行时真源，
 新建/网建档案后记得 export，否则清库即失。
+
+## charvar prompt apply-standard〈按标准改写提示词〉
+
+把一段中文结构化提示词（x-post 的 kp）按「标准库」里的 1~N 条标准改写，可同时改多个维度（如胸部 L3 + 臀部 L5），也可只改一条。
+
+```bash
+~/.local/bin/charvar prompt apply-standard payload.json
+cat payload.json | ~/.local/bin/charvar prompt apply-standard   # stdin
+~/.local/bin/charvar prompt apply-standard payload.json --model <LLM 模型>
+```
+
+payload（JSON 对象）：
+
+- `prompt`：原提示词全文（非空，≤8000 字）。
+- `standards`：非空数组，每条 `{code, dimension, level, scope, title, template, instruction, negative}`。
+  - `dimension`：维度中文名（如 胸部 / 臀部 / 肤色）；**同一维度只能出现一次**；
+  - `template`：统一写法正文（L0 不写时可空，但 `instruction` 需说明怎么删）；
+  - `instruction` / `negative`：该标准的改写要求与排除写法。
+- `requirement`：可选补充要求（如「罩杯改成 I」）。
+- `target_model`：可选目标生图模型（仅作上下文）。
+
+规则：只改写 standards 列出的维度，其余段落/维度逐字保留；原文已有该维度按 template 替换，原文没有则补进最合适段落（通常主体段）；template 为空 + instruction 要求删除时删掉所有该维度描述。输出 JSON：
+
+```json
+{"prompt": "改写后的提示词全文", "summary": "一句话总结", "changes": [{"dimension": "胸部", "level": "L3", "action": "替换", "detail": "……"}]}
+```
+
+校验：`prompt` 非空 20–12000 字、去掉代码围栏/外层引号；`changes` 固定按传入标准顺序、每条标准一条
+（缺失按标准补齐、同维度重复取先到、未知维度丢弃；缺 `level` 取标准值、缺 `action` 记 `改写`）；
+LLM 请求 strict `json_schema`（不支持自动降级 `json_object`）。不落 DB、无副作用；调用方是 hot-engine
+`x-post/tools/standard_apply.py`（新版提示词存成手动条目 `mn_<id>` + `standard_tests` 测试记录）。
+
+## charvar polish〈参考图编辑指令润色〉
+
+把一条「底图 + 参考图」的编辑出图指令（x-post MIX 的模板/手写指令）润色得更清楚、更可执行。
+
+```bash
+~/.local/bin/charvar polish payload.json
+cat payload.json | ~/.local/bin/charvar polish   # stdin
+~/.local/bin/charvar polish payload.json --model <LLM 模型>
+```
+
+payload（JSON 对象）：
+
+- `prompt`：要润色的编辑指令（非空，≤4000 字）。
+- `op` / `op_label`：生成方式键与中文名（仅上下文）。
+- `base_label`：底图（图1）说明（仅上下文）。
+- `refs`：参考图数组（图2..N，按序；非对象条目丢弃），每条 `{slot, role, role_label, label, kind, kind_label, is_sheet}`
+  —— `slot` 缺省按 2、3… 顺排；`role_label` 取 主体参考 / 服饰参考 / 风格参考 / 整图参考；
+  `is_sheet=true` 表示设定图/制图（白底、分格、多视角或平铺/人台/幽灵展示）。
+
+规则：不改原意、不加原指令没有的细节；保留全部图号引用与对应关系；写明每张参考图「以它为准」的方面与
+要保留的底图元素；设定图参考要求「只取其中的人物/服装，不要照搬白底、分格、展示形态与排版」；保留原限制
+与禁止项；目标 60–400 字、绝不超过 600 字；纯文本一段（`json_mode=False`）。输出 JSON：
+
+```json
+{"prompt": "润色后的编辑指令全文"}
+```
+
+校验：剥代码围栏/前缀/外层引号（模型回了 `{"prompt": …}` 也会拆出）；长度 12–600 字；
+**图号硬约束**——原指令里出现的 `图N` 必须全部保留（丢了报错），且不得出现超出槽位数
+（1 + refs 对象条数）的图号。不落 DB、无副作用；调用方是 `x-post/tools/mix_prompt.py --llm`。
+字段/规则的完整说明见仓库 `docs/提示词标准与润色.md`。

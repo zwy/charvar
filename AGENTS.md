@@ -110,9 +110,9 @@ styling=锚脸+发型+服装（section 随条目存，锚定分句 `face`/`face_
 - `character-forge` 静态检查（`run_checks.py --record`）已接 `tests/test_skills.py` 门禁，不用单独跑；改 skill **版本号**要 SKILL.md / README.md / manifest.json 三处同步。
 - **character-forge 交付校验**：提示词代码块预设为 `text template`（不计入预算），填完必须改成 `text submit`；`prompt_budget.py` 校验提示词块**必须加 `--markdown`**（不加会把整份文档误判为失败）。
 
-## 帖子提取与分类（extract / classify）
+## 文本通路（extract / classify / polish / prompt）
 
-`charvar extract <帖原文>` 出提示词卡片；`charvar classify <payload.json|->` 出帖子结构化分类（x-post 用）；不落 DB，字段/枚举/校验见 `docs/帖子分类.md`。
+`charvar extract`/`classify`（`docs/帖子分类.md`）；`charvar polish` 润色编辑指令；`charvar prompt apply-standard` 按标准改写（`docs/提示词标准与润色.md`）；不落 DB（x-post）。
 
 ## 预设页（生成工作流）
 
@@ -192,7 +192,7 @@ styling=锚脸+发型+服装（section 随条目存，锚定分句 `face`/`face_
 - 上传的参考图按**实际图片格式**判后缀（用 PIL 读，不信文件名），落 `data/generated/adhoc/_refs/`；出图成功后自动清掉，失败时保留以便重试。
 - **2K 必须用 Qwen-Image-2.1 官方像素表**（`charvar/exporters/comfyui.py` 的 `_QWEN_2K_SIZES`：1:1=2048×2048、4:3=2400×1792、3:4=1792×2400、3:2=2528×1696、2:3=1696×2528、16:9=2752×1536、9:16=1536×2752）。模型原生是**恒定 ~4.2MP 的 2K**（按面积定义，不是长边）——按长边归一算出的 2K 只有原生面积的 56%（16:9 才 2048×1152），模型被迫上采样 → 图糊。**别退回长边归一**。前端 `web/static/gen.js` 的 `QWEN_2K_SIZES` 同表，改一处同步另一处，否则预览与实际不符。
 - **档位只有 `1k` / `2k`，没有 4K 档**。官方明说远超 2K 训练尺寸会丢提示词遵循度；实测 4096×4096 耗时 75s（2K 只要 10s）且细节崩坏。`settings_service.ImageSize` 有 validator 把存量的 "4k" 降级到 "1k"（别删，存量 DB 可能有）。
-- 2K 官方表**只给 ComfyUI 通路**（跑的是 Qwen-Image-2.1）。OpenRouter 通路（muse/grok/gpt-image）传 `use_model_native=False` 走通用长边归一 —— 那边的模型不认 Qwen 的尺寸表。
+- 2K 官方表**只给 ComfyUI 通路**。OpenRouter 通路（muse/grok/gpt-image）传 `use_model_native=False` 走通用长边归一 —— 那边的模型不认 Qwen 的尺寸表。
 
 ## 导入主体档案（外部 Markdown → 系统）
 

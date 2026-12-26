@@ -183,12 +183,14 @@ charvar overlay <run_id> --overlay <preset> # 贴字（docs/贴字与服饰预�
 charvar extract <帖子原文.txt>               # 帖子原文 → 提示词卡片（title/tags/raw_prompt/keypoints_prompt）
 charvar extract --image <图片>                # 图片没有提示词 → 反推同结构提示词卡片（需视觉模型；可重复 ≤4 张多角度合并）
 charvar classify <payload.json>             # 帖子/提示词 → 结构化分类（docs/帖子分类.md）
+charvar polish <payload.json>               # 参考图编辑指令润色（docs/提示词标准与润色.md）
+charvar prompt apply-standard <payload.json> # 提示词按标准改写（docs/提示词标准与润色.md）
 charvar subject sheet <kp/raw/卡片.json>     # kp/raw → 主体设定图提示词（四/六视图，docs/角色设定图提示词.md）
 ```
 
 ## 帖子提取与分类（extract / classify）
 
-两条给 agent / 下游项目用的纯 LLM 通路，都**不落 DB、不落 runs 表**，stdout 直接打印 JSON，LLM 默认链同设置页 > env：
+几条给 agent / 下游项目用的纯 LLM 通路，都**不落 DB、不落 runs 表**，stdout 直接打印 JSON，LLM 默认链同设置页 > env：
 
 - `charvar extract <帖子原文.txt>`：从混着闲聊 / hashtag 的帖子原文里提取可复用提示词，出卡片
   （`title` / `tags` / `kind` / `raw_prompt` 原文 / `keypoints_prompt` 全中文结构化）；
@@ -204,6 +206,15 @@ charvar subject sheet <kp/raw/卡片.json>     # kp/raw → 主体设定图提�
   [docs/帖子分类.md](docs/帖子分类.md)。
 
 两者都已写进 `skills/charvar-skill`（CLI 用法见 skill 的 `references/cli.md`）。
+
+同一族还有两条（细则见 [docs/提示词标准与润色.md](docs/提示词标准与润色.md)）：
+
+- `charvar prompt apply-standard <payload.json|->`：原提示词 + 1~N 条标准（同一维度一条，可同时改多个维度）
+  → LLM 只改写指定维度、其余逐字保留，输出 `{prompt, summary, changes}`；调用方是 hot-engine 的
+  `x-post/tools/standard_apply.py`（标准模块）。
+- `charvar polish <payload.json|->`：把「底图 + 参考图」的编辑出图指令润色得更清楚、更可执行
+  （图号引用原样保留、设定图参考不照搬排版），输出 `{"prompt": "..."}`；调用方是
+  `x-post/tools/mix_prompt.py --llm`（MIX 编辑指令）。
 
 
 ## 角色设定图提示词（subject sheet）
@@ -272,7 +283,7 @@ charvar image models    # 列 OpenRouter 可用模型
 双主体动作 / 人脸动作 / 换装）由页面从姿势库、人脸库、服饰库选条目后调
 `POST /adhoc/compose` 自动拼装提示词——语义与 CLI 的 `charvar pose prompt` /
 `charvar costume prompt` 同源，见 [docs/图片页库组合.md](docs/图片页库组合.md)。
-页面下方是「最近生成」墙，条目可以「复用提示词」再改。
+页面下方是「最近生成」墙（搜索 / 供应商 / 收藏 / 隐藏失败筛选），条目可以「复用提示词」再改。
 
 ## 预设
 

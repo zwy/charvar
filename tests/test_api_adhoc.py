@@ -489,6 +489,20 @@ def test_list_offset_and_total_header(client):
     resp_b = client.get("/adhoc", params={"backend": "openrouter"})
     assert resp_b.json() == []
     assert resp_b.headers["x-total-count"] == "0"
+    # 隐藏失败：只摘掉 error 记录，列表与 X-Total-Count 同一口径
+    bad = root / "adhoc_20300101-000004_tt4"
+    bad.mkdir()
+    (bad / "manifest.json").write_text(
+        json.dumps({
+            "request": {"prompt": "failed one", "backend": "comfyui"},
+            "error": "ComfyUI 执行失败：OOM",
+        }),
+        encoding="utf-8",
+    )
+    assert client.get("/adhoc?limit=10").headers["x-total-count"] == "4"
+    resp_ok = client.get("/adhoc", params={"exclude_failed": "1", "limit": 10})
+    assert resp_ok.headers["x-total-count"] == "3"
+    assert all(r["status"] != "error" for r in resp_ok.json())
 
 
 # ---------- 收藏 ----------

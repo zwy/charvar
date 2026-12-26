@@ -813,6 +813,35 @@ def test_list_recent_search_and_backend_filter(env):
     ]
 
 
+def test_list_recent_exclude_failed(env):
+    _touch_recent_run(env, "adhoc_20300101-000001_aa1", {
+        "created_at": "2030-01-01 10:00:01", "request": {"prompt": "ok"},
+    })
+    _touch_recent_run(env, "adhoc_20300101-000002_aa2", {
+        "created_at": "2030-01-02 11:00:02", "request": {"prompt": "bad"},
+        "error": "ComfyUI 执行失败：OOM",
+    })
+    _touch_recent_run(env, "adhoc_20300101-000003_aa3", {
+        "created_at": "2030-01-03 12:00:03",
+        "request": {"prompt": "queued"},
+        "result": {"status": "queued"},
+    })
+    # 默认全展示（含失败与已入队）
+    assert adhoc.count_recent() == 3
+    # exclude_failed 只摘掉 status=error 的失败记录，已入队保留
+    assert adhoc.count_recent(exclude_failed=True) == 2
+    assert [r["run_id"] for r in adhoc.list_recent(exclude_failed=True)] == [
+        "adhoc_20300101-000003_aa3",
+        "adhoc_20300101-000001_aa1",
+    ]
+    # 与其他过滤叠加，计数与分页同一口径
+    assert [r["run_id"] for r in adhoc.list_recent(q="bad", exclude_failed=True)] == []
+    assert adhoc.count_recent(q="bad", exclude_failed=True) == 0
+    assert [r["run_id"] for r in adhoc.list_recent(limit=1, offset=1, exclude_failed=True)] == [
+        "adhoc_20300101-000001_aa1"
+    ]
+
+
 def test_list_recent_cache_tracks_add_delete_and_rewrite(env):
     _touch_recent_run(env, "adhoc_20300101-000001_aa1", {
         "created_at": "", "request": {"prompt": "apple"},

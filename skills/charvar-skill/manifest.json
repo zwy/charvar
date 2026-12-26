@@ -1,21 +1,26 @@
 {
   "name": "charvar-skill",
-  "version": "1.26.0",
-  "updated": "2026-12-24",
-  "description": "按提示词实际出图/出视频/出动画的 Claude Code skill：ComfyUI、OpenRouter、即梦三条通路（OpenRouter 支持透明背景 transparent 与输出格式 output_format，做无背景贴纸）+ 视频/图片放大（SeedVR2/FFmpeg）+ OpenRouter 语音（TTS）+ 音乐（Lyria 3）+ 动画 GIF（gpt-image-2.6）+ 主体档案 CLI + 提示词提取（帖子原文 → 结构化卡片 extract；图片无提示词用 --image 反推，可重复 ≤4 张多角度合并）+ 帖子结构化分类（classify）+ 角色设定图提示词（subject sheet 四/六视图）。",
+  "version": "1.27.0",
+  "updated": "2026-12-26",
+  "description": "按提示词实际出图/出视频/出动画的 Claude Code skill：ComfyUI、OpenRouter、即梦三条通路（OpenRouter 支持透明背景 transparent 与输出格式 output_format，做无背景贴纸）+ 视频/图片放大（SeedVR2/FFmpeg）+ OpenRouter 语音（TTS）+ 音乐（Lyria 3）+ 动画 GIF（gpt-image-2.6）+ 主体档案 CLI + 提示词提取（帖子原文 → 结构化卡片 extract；图片无提示词用 --image 反推，可重复 ≤4 张多角度合并）+ 帖子结构化分类（classify）+ 按标准改写提示词（prompt apply-standard，多标准可同时应用）+ 参考图编辑指令润色（polish）+ 角色设定图提示词（subject sheet 四/六视图）。",
   "entrypoint": "SKILL.md",
   "files": {
     "manifest.json": "版本、文件清单与检查结果记录。",
-    "SKILL.md": "核心入口：三条生图通路、视频、放大、语音、音乐、GIF、提示词提取、帖子分类、主体档案命令与排错表。",
+    "SKILL.md": "核心入口：三条生图通路、视频、放大、语音、音乐、GIF、提示词提取、帖子分类、提示词标准改写与润色、主体档案命令与排错表。",
     "references/cli.md": "完整 CLI 参数参考。"
   },
   "checks": {
     "command": "python3 -m pytest tests/test_skills.py",
-    "last_run": "2026-12-24",
+    "last_run": "2026-12-26",
     "result": "passed",
     "note": "本 skill 无自带脚本；由仓库级 tests/test_skills.py 校验 frontmatter、版本同步与文件清单。"
   },
   "history": [
+    {
+      "version": "1.27.0",
+      "updated": "2026-12-26",
+      "note": "新增 charvar prompt apply-standard（提示词按标准改写）：原 kp + 1~N 条标准（每条含 dimension/level/template/instruction/negative，同一维度只出一条）+ requirement → LLM 只改写指定维度、其余逐字保留，输出 {prompt, summary, changes}；支持同时改多个维度（如胸部 L3 + 臀部 L5）。另新增 charvar polish（参考图编辑指令润色：底图 + 参考图编辑指令 → 更清楚可执行的一段中文指令，图号引用原样保留）。两者都不落库，调用方是 x-post 标准模块与 MIX 编辑指令（standard_apply.py / mix_prompt.py --llm）。"
+    },
     {
       "version": "1.26.0",
       "updated": "2026-12-24",
