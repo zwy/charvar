@@ -25,3 +25,4 @@ dist/
 data/agent_shots/
 /.venv.bak-py312
 /data/pose_depth_batches
+/data/toru_hito_zukan/
